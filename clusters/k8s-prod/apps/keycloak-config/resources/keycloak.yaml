@@ -1,0 +1,31 @@
+apiVersion: k8s.keycloak.org/v2beta1
+kind: Keycloak
+metadata:
+  name: keycloak
+  namespace: keycloak
+spec:
+  instances: 1
+  # Default is true (per upstream's keycloaks.k8s.keycloak.org CRD
+  # schema — its description states plainly the deployment is "by
+  # default, exposed through a basic ingress"). This repo's own HTTPRoute
+  # (resources/httproute.yaml) replaces it, per ADR 0009.
+  ingress:
+    enabled: false
+  # Hostname the apiserver's --oidc-issuer-url and this repo's HTTPRoute
+  # both target.
+  hostname:
+    hostname: keycloak.k8s-prod.home.fam-melcher.net
+  db:
+    vendor: postgres
+    host: cnpg-keycloak-rw.keycloak.svc
+    usernameSecret:
+      name: cnpg-keycloak-app
+      key: username
+    passwordSecret:
+      name: cnpg-keycloak-app
+      key: password
+  # Hand-applied before first sync — no secret-management tooling exists in
+  # this repo. Field name as in upstream's CRD schema.
+  bootstrapAdmin:
+    user:
+      secret: keycloak-bootstrap-admin
