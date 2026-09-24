@@ -1,0 +1,9 @@
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: keycloak-operator
+  namespace: argocd
+spec:
+  source:
+    # Pinned stable release, not nightly.
+    targetRevision: "26.7.4"
