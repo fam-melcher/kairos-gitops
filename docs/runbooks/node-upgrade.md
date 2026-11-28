@@ -37,10 +37,24 @@ grep KAIROS_VERSION /etc/kairos-release
 
 ## 2. The pull request
 
-Add one file under `clusters/<cluster>/upgrades/` and list it in that
-directory's `kustomization.yaml`. The target version goes in the file name and
-in `metadata.name` — a reused name is a spec update, whose behaviour upstream
-declares undefined.
+The pull request is normally generated. The planner prints the plan as JSON:
+
+```sh
+python3 .github/scripts/kairos_upgrade_plan.py
+```
+
+and writes the change and the pull request body for one cluster and lane:
+
+```sh
+python3 .github/scripts/kairos_upgrade_plan.py --cluster k8s-prod --lane review --apply --notes /tmp/body.md
+```
+
+The result replaces the round file listed under `clusters/<cluster>/upgrades/`
+with a new one and updates that directory's `kustomization.yaml` — it does not
+add a second round. (When nothing is listed yet, it adds the file, taking the
+last round from git history as the current state.) The target version goes in the file name and in
+`metadata.name` — a reused name is a spec update, whose behaviour upstream
+declares undefined. The generated file looks like this:
 
 ```yaml
 apiVersion: operator.kairos.io/v1alpha1
@@ -91,6 +105,7 @@ ssh <node> 'grep KAIROS_VERSION /etc/kairos-release; k3s --version'
 sudo k3s etcdctl endpoint status --cluster -w table
 ```
 
-Then close the round with a pull request removing the manifest and its
-`kustomization.yaml` entry. `prune` deletes the completed object; git keeps the
-record.
+There is nothing to close. The round stays listed, so a new or replaced node
+gets it within about five minutes (already-upgraded nodes are skipped by
+preflight). The next round replaces it — see
+[ADR 0018](../adr/0018-persistent-upgrade-round-and-automated-proposals.md).
