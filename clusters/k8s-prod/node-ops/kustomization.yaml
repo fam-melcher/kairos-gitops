@@ -9,3 +9,4 @@ resources:
   - k3s-oidc-config-v2.yaml
   - usr-libexec-ephemeral.yaml
   - rbd-clean-shutdown.yaml
+  - k3s-disable-local-storage.yaml
