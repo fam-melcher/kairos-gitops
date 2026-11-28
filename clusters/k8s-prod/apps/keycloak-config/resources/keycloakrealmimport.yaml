@@ -12,6 +12,11 @@ spec:
     # confirmed closed by opencode/agents/reports/security-02.md): closes
     # self-registration as a path into k8s-admins/k8s-users.
     registrationAllowed: false
+    # Log in to kubectl once a day: the session survives 24 h, idle or not.
+    # The access token stays at the 5-minute default and is refreshed silently.
+    # Set live through the Admin API too; this import only applies on creation.
+    ssoSessionIdleTimeout: 86400
+    ssoSessionMaxLifespan: 86400
     registrationEmailAsUsername: false
     groups:
       - name: k8s-admins
