@@ -9,4 +9,4 @@ spec:
     # images — v0.2.2 renders operator and node-labeler v0.2.1 — because the
     # bump commit lands after the tag. The NodeOp and NodeOpUpgrade CRDs are
     # byte-identical between v0.2.1 and v0.2.2 (ADR 0012).
-    targetRevision: "v0.2.2"
+    targetRevision: "v0.4.0"
