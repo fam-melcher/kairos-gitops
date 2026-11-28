@@ -43,6 +43,15 @@
       datasourceTemplate: "github-tags",
     },
     {
+      // The image pins next to kairos-operator's targetRevision (ADR 0012).
+      customType: "regex",
+      managerFilePatterns: ["/^clusters/[^/]+/apps/kairos-operator/version-patch\\.yaml$/"],
+      matchStrings: [
+        "- (?<depName>quay\\.io/kairos/operator(?:-node-labeler)?):(?<currentValue>v[^@\\s]+)@(?<currentDigest>sha256:[a-f0-9]{64})",
+      ],
+      datasourceTemplate: "docker",
+    },
+    {
       customType: "regex",
       managerFilePatterns: ["/^clusters/[^/]+/apps/keycloak-operator/version-patch\\.yaml$/"],
       matchStrings: ["targetRevision: \"?(?<currentValue>v?\\d[^\"\\s]*)\"?"],
@@ -125,6 +134,15 @@
       commitMessageSuffix: "(k8s-prod)",
       addLabels: ["k8s-prod"],
       minimumReleaseAge: "10 days",
+    },
+    {
+      // The release and the images its tag forgets to name move as one.
+      matchDepNames: [
+        "kairos-io/kairos-operator",
+        "quay.io/kairos/operator",
+        "quay.io/kairos/operator-node-labeler",
+      ],
+      groupName: "kairos-operator",
     },
     {
       matchManagers: ["github-actions"],

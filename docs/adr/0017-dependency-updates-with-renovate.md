@@ -59,6 +59,10 @@ its own GitHub App or token. The configuration works with either.
 
 - A new app needs a matching entry in `customManagers`, or Renovate silently
   ignores it.
+- kairos-operator's `config/default` at a release tag still names the previous
+  release's images, because upstream bumps them after tagging. The overlay pins
+  the operator and node-labeler images by digest next to `targetRevision`, and
+  Renovate moves all three in one PR (group `kairos-operator`).
 - An app whose `base/` source moves (another chart repository, another git
   repository) needs its entry changed in the same pull request.
 - `busybox:latest` in `clusters/k8s-prod/node-ops/` stays unpinned and
