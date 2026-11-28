@@ -13,7 +13,8 @@
   // change is a new node operation and is never automated (ADR 0016).
   ignorePaths: ["clusters/*/upgrades/**", "clusters/*/node-ops/**"],
 
-  dependencyDashboard: { enabled: true },
+  // autoclose: closed while nothing is pending, reopened when an update appears.
+  dependencyDashboard: { enabled: true, autoclose: true },
   automerge: false,
   minimumReleaseAge: "7 days",
 
