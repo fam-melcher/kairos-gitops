@@ -1,0 +1,142 @@
+apiVersion: operator.kairos.io/v1alpha1
+kind: NodeOp
+metadata:
+  name: rbd-clean-shutdown
+  namespace: kairos-system
+spec:
+  # Every Kairos node: any node may hold a mapped RBD volume (ADR 0021).
+  nodeSelector:
+    matchLabels:
+      kairos.io/managed: "true"
+  # Pinned by digest: it runs as root with the host's /oem mounted.
+  image: busybox:1.37.0@sha256:a7dbc319b1438115a207e11930dc4bb3e643dcb3ec0bdd694bb36cd8fad289ec
+  # The marker line is the version. A file without it is not ours; fail the
+  # node rather than overwrite it.
+  preflight:
+    command:
+      - sh
+      - -c
+      - |
+        f=/host/oem/91-rbd-clean-shutdown.yaml
+        if [ -e "$f" ]; then
+          if grep -qxF '# rbd-clean-shutdown v1' "$f"; then
+            echo "91-rbd-clean-shutdown.yaml already at v1" > /dev/termination-log
+            exit 0
+          fi
+          echo "$f exists without the v1 marker; refusing to overwrite" >&2
+          exit 1
+        fi
+        exit 0
+  command:
+    - sh
+    - -c
+    - |
+      set -e
+      cat > /host/oem/91-rbd-clean-shutdown.yaml << 'EOF'
+      #cloud-config
+      # rbd-clean-shutdown v1
+      stages:
+        initramfs:
+          - name: "install rbd-clean-shutdown"
+            commands:
+              - mkdir -p /etc/systemd/system/multi-user.target.wants
+              - ln -sf /etc/systemd/system/rbd-clean-shutdown.service /etc/systemd/system/multi-user.target.wants/rbd-clean-shutdown.service
+            files:
+              - path: /etc/rbd-clean-shutdown.sh
+                permissions: 0755
+                owner: 0
+                group: 0
+                content: |
+                  #!/bin/sh
+                  # ExecStop of rbd-clean-shutdown.service: unmount every RBD
+                  # filesystem, then unmap every RBD device, while the network is
+                  # still up. Never fails the shutdown; the unit bounds it.
+                  MOUNTINFO=${MOUNTINFO:-/proc/self/mountinfo}
+                  RBD_SYSFS=${RBD_SYSFS:-/sys/bus/rbd}
+
+                  now() { date +%s; }
+                  log() { echo "rbd-clean-shutdown: $*"; }
+
+                  start=$(now)
+                  log "start"
+
+                  # Deepest mount point first: a longer path is never a parent.
+                  mounts=$(awk '
+                    {
+                      for (i = 6; i <= NF; i++) if ($i == "-") break
+                      if ($(i + 2) ~ "^/dev/rbd") {
+                        p = $5
+                        gsub(/\\040/, " ", p)
+                        print length(p) "\t" p
+                      }
+                    }' "$MOUNTINFO" | sort -rn | awk -F'\t' '{ print substr($0, index($0, "\t") + 1) }')
+
+                  printf '%s\n' "$mounts" | while IFS= read -r m; do
+                    [ -n "$m" ] || continue
+                    t=$(now)
+                    if umount "$m"; then
+                      log "umount $m ok in $(( $(now) - t ))s"
+                    elif umount -l "$m"; then
+                      log "umount $m failed, lazy umount ok in $(( $(now) - t ))s"
+                    else
+                      log "umount $m and umount -l both failed after $(( $(now) - t ))s"
+                    fi
+                  done
+
+                  if [ -e "$RBD_SYSFS/remove_single_major" ]; then
+                    remove="$RBD_SYSFS/remove_single_major"
+                  else
+                    remove="$RBD_SYSFS/remove"
+                  fi
+
+                  for d in "$RBD_SYSFS"/devices/*; do
+                    [ -e "$d" ] || continue
+                    id=${d##*/}
+                    t=$(now)
+                    if echo "$id" 2>/dev/null > "$remove"; then
+                      log "unmap rbd$id ok in $(( $(now) - t ))s"
+                    elif echo "$id force" 2>/dev/null > "$remove"; then
+                      log "unmap rbd$id failed, forced unmap ok in $(( $(now) - t ))s"
+                    else
+                      log "unmap rbd$id and forced unmap both failed after $(( $(now) - t ))s"
+                    fi
+                  done
+
+                  log "done in $(( $(now) - start ))s"
+                  exit 0
+              - path: /etc/systemd/system/rbd-clean-shutdown.service
+                permissions: 0644
+                owner: 0
+                group: 0
+                content: |
+                  # A stop runs in the reverse of start order. Ordered After the
+                  # network and Before k3s, its ExecStop runs after k3s has
+                  # stopped and before the network is torn down: the RBD
+                  # filesystems are unmounted while Ceph is still reachable.
+                  # ExecStart is a no-op; the unit exists only for its stop.
+                  # Both k3s unit names: the one that is absent is ignored.
+                  [Unit]
+                  Description=Unmount and unmap Ceph RBD volumes before the network goes down
+                  After=network-online.target
+                  Wants=network-online.target
+                  Before=k3s.service k3s-agent.service
+
+                  [Service]
+                  Type=oneshot
+                  RemainAfterExit=yes
+                  ExecStart=/bin/true
+                  ExecStop=/etc/rbd-clean-shutdown.sh
+                  TimeoutStopSec=90
+
+                  [Install]
+                  WantedBy=multi-user.target
+      EOF
+      sync
+  hostMountPath: /host
+  cordon: true
+  drainOptions:
+    enabled: true
+  # The unit only exists after a boot.
+  rebootOnSuccess: true
+  concurrency: 1
+  stopOnFailure: true
