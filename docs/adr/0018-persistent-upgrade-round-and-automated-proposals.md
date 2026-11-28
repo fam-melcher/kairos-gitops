@@ -95,6 +95,14 @@ The policy file sets, per cluster, `enabled`, `k3s_minor` (`hold`, `next` or
    merged and no open issue is labelled `kairos-upgrade-blocked`. Monitoring
    opens that issue when a node fails.
 
+   Implemented. After the workflow opens or updates an auto-lane pull request
+   it enables auto-merge only if `unattended` is true, the cluster's round file
+   on `main` is at least `min_round_gap_hours` old, and no open issue or pull
+   request carries the `kairos-upgrade-blocked` label; otherwise it holds, and
+   turns auto-merge off if it was on. Scheduled runs are real runs while
+   `unattended` is true, and setting it to false in `.github/kairos-upgrade.json`
+   is the off switch. Review pull requests are never auto-merged.
+
 GitHub cannot see the cluster, so it cannot tell whether the previous round
 finished; the time gap and the blocking issue stand in for that. A
 self-hosted runner inside the cluster could later replace the time gate with a

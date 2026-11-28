@@ -281,6 +281,13 @@ class PolicyFile(RepoCase):
             "k8s-prod": {"k3s_minor": "after", "after": "k8s-dev", "soak_days": 3}}})
         self.assertEqual(loaded.clusters["k8s-prod"].after, "k8s-dev")
         self.assertTrue(loaded.clusters["k8s-prod"].enabled)
+        self.assertEqual((loaded.unattended, loaded.min_round_gap_hours, loaded.block_label),
+                         (False, 24, "kairos-upgrade-blocked"))
+
+    def test_unattended_keys(self):
+        loaded = self.load({"unattended": True, "min_round_gap_hours": 6, "block_label": "stop",
+                            "clusters": {"c": {}}})
+        self.assertEqual((loaded.unattended, loaded.min_round_gap_hours, loaded.block_label), (True, 6, "stop"))
 
     def test_refusals(self):
         bad = {
@@ -290,6 +297,12 @@ class PolicyFile(RepoCase):
             "after unknown": {"clusters": {"c": {"after": "x"}}},
             "after needs upstream": {"clusters": {"c": {"k3s_minor": "after"}}},
             "negative age": {"min_release_age_days": -1, "clusters": {"c": {}}},
+            "unattended not bool": {"unattended": "yes", "clusters": {"c": {}}},
+            "negative gap": {"min_round_gap_hours": -1, "clusters": {"c": {}}},
+            "gap not int": {"min_round_gap_hours": 1.5, "clusters": {"c": {}}},
+            "gap bool": {"min_round_gap_hours": True, "clusters": {"c": {}}},
+            "empty block label": {"block_label": " ", "clusters": {"c": {}}},
+            "block label not string": {"block_label": 3, "clusters": {"c": {}}},
         }
         for label, data in bad.items():
             with self.subTest(label), self.assertRaises(ku.RepoStateError):
@@ -297,7 +310,8 @@ class PolicyFile(RepoCase):
 
     def test_repo_policy_file_is_valid(self):
         here = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-        kp.load_policy(os.path.join(here, kp.POLICY_PATH))
+        policy = kp.load_policy(os.path.join(here, kp.POLICY_PATH))
+        self.assertTrue(policy.unattended)
 
 
 if __name__ == "__main__":

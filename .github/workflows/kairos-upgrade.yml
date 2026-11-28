@@ -1,9 +1,13 @@
-# Proposes the next Kairos OS upgrade round (ADR 0018). Phase 3: a manual
-# dispatch with dry_run=false opens or updates one pull request per cluster and
-# lane (branch kairos-upgrade/<cluster>/<lane>, one signed commit made through
-# the API with the App token). Scheduled runs stay dry: they plan, preview each
-# change in a throwaway worktree and report in the job summary only. Nothing is
-# merged or auto-merged here; that is phase 4.
+# Proposes the next Kairos OS upgrade round (ADR 0018). Opens or updates one
+# pull request per cluster and lane (branch kairos-upgrade/<cluster>/<lane>, one
+# signed commit made through the API with the App token). Phase 4: scheduled
+# runs are real runs when "unattended" is true in .github/kairos-upgrade.json
+# (the daily run does the auto lane, the Monday run both lanes); with it false,
+# or on a dispatch with dry_run=true, a run only plans, previews each change in
+# a throwaway worktree and reports in the job summary. After an auto-lane pull
+# request is opened or updated, auto-merge is enabled if the safety gates pass
+# (see kairos_upgrade_pr.py) and held otherwise. Review pull requests are never
+# auto-merged.
 name: kairos-upgrade
 
 on:
@@ -44,8 +48,9 @@ jobs:
     env:
       LANE: ${{ github.event_name == 'workflow_dispatch' && inputs.lane || (github.event.schedule == '0 4 * * *' && 'auto' || 'both') }}
       CLUSTER: ${{ inputs.cluster }}
-      # Schedules are always dry; only a manual dispatch can turn it off.
-      DRY_RUN: ${{ github.event_name != 'workflow_dispatch' || inputs.dry_run }}
+      # DRY_RUN, UNATTENDED, MIN_ROUND_GAP_HOURS and BLOCK_LABEL come from the
+      # "Read the policy" step through GITHUB_ENV: dry unless the policy is
+      # unattended (schedules) or the dispatch asks for a real run.
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -65,6 +70,38 @@ jobs:
           python3 kairos_upgrade_plan_test.py
           python3 kairos_upgrade_summary_test.py
           python3 kairos_upgrade_pr_test.py
+
+      # A scheduled run is real only if the policy says unattended. A dispatch
+      # follows its dry_run input (default true). Later steps read these from
+      # the environment, so the mint conditions below stay plain comparisons.
+      - name: Read the policy
+        env:
+          EVENT: ${{ github.event_name }}
+          INPUT_DRY_RUN: ${{ inputs.dry_run }}
+        run: |
+          set -euo pipefail
+          eval "$(python3 - <<'PY'
+          import json, shlex
+          p = json.load(open(".github/kairos-upgrade.json"))
+          print("UNATTENDED=" + shlex.quote(str(p.get("unattended", False) is True).lower()))
+          print("MIN_ROUND_GAP_HOURS=" + shlex.quote(str(int(p.get("min_round_gap_hours", 24)))))
+          print("BLOCK_LABEL=" + shlex.quote(str(p.get("block_label", "kairos-upgrade-blocked"))))
+          PY
+          )"
+          if [ "${EVENT}" = "workflow_dispatch" ]; then
+            dry="${INPUT_DRY_RUN}"
+          elif [ "${UNATTENDED}" = "true" ]; then
+            dry=false
+          else
+            dry=true
+          fi
+          {
+            echo "DRY_RUN=${dry}"
+            echo "UNATTENDED=${UNATTENDED}"
+            echo "MIN_ROUND_GAP_HOURS=${MIN_ROUND_GAP_HOURS}"
+            echo "BLOCK_LABEL=${BLOCK_LABEL}"
+          } >> "$GITHUB_ENV"
+          echo "dry_run=${dry} unattended=${UNATTENDED}" >> "$GITHUB_STEP_SUMMARY"
 
       # Down-scoped to this one repository. A dry run only reads. A real run
       # needs contents (the branch and commit), pull requests and issues
@@ -132,7 +169,8 @@ jobs:
           python3 .github/scripts/kairos_upgrade_pr.py \
             --plan plan.json --lane "${LANE}" --repo "${GITHUB_REPOSITORY}" --base main \
             --run-url "${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}" \
-            --assignee Vonor | tee prs.txt
+            --assignee Vonor --unattended "${UNATTENDED}" \
+            --min-round-gap-hours "${MIN_ROUND_GAP_HOURS}" --block-label "${BLOCK_LABEL}" | tee prs.txt
           code=${PIPESTATUS[0]}
           { echo "## Pull requests"; echo; sed 's/^/- /' prs.txt; } >> "$GITHUB_STEP_SUMMARY"
           exit "$code"

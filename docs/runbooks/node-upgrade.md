@@ -109,3 +109,19 @@ There is nothing to close. The round stays listed, so a new or replaced node
 gets it within about five minutes (already-upgraded nodes are skipped by
 preflight). The next round replaces it — see
 [ADR 0018](../adr/0018-persistent-upgrade-round-and-automated-proposals.md).
+
+## Stopping automatic rounds
+
+Auto-lane pull requests merge themselves once the required checks pass. To stop
+that for a while, open an issue (or a pull request) with the label
+`kairos-upgrade-blocked`. While any open item carries the label, the
+kairos-upgrade workflow holds auto-merge and turns it off on pull requests that
+had it. Close the issue to resume. Auto-merge is also held for
+`min_round_gap_hours` after the cluster's round file last changed on `main`.
+
+To stop automatic rounds altogether, set `"unattended": false` in
+`.github/kairos-upgrade.json`. Scheduled runs then only plan and report in the
+job summary, and no auto-merge is enabled. A pull request that already has
+auto-merge on keeps it, because dry runs change nothing; switch it off by hand
+with `gh pr merge --disable-auto <number>`. Review-lane pull requests are never
+auto-merged.
