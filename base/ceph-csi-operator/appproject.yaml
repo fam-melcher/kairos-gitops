@@ -1,0 +1,35 @@
+apiVersion: argoproj.io/v1alpha1
+kind: AppProject
+metadata:
+  name: ceph-csi-operator
+  namespace: argocd
+spec:
+  description: ceph-csi-operator's upstream install manifest, and nothing else.
+  sourceRepos:
+    - https://github.com/ceph/ceph-csi-operator
+  destinations:
+    - server: https://kubernetes.default.svc
+      namespace: ceph-csi-operator-system
+  # Exactly the cluster-scoped kinds deploy/all-in-one/install.yaml contains at
+  # v1.1.0 — measured, not assumed. A release adding a kind fails the sync
+  # closed until the list is updated (ADR 0013).
+  clusterResourceWhitelist:
+    - group: ""
+      kind: Namespace
+    - group: apiextensions.k8s.io
+      kind: CustomResourceDefinition
+    - group: rbac.authorization.k8s.io
+      kind: ClusterRole
+    - group: rbac.authorization.k8s.io
+      kind: ClusterRoleBinding
+  namespaceResourceWhitelist:
+    - group: ""
+      kind: ServiceAccount
+    - group: apps
+      kind: Deployment
+    - group: networking.k8s.io
+      kind: NetworkPolicy
+    - group: rbac.authorization.k8s.io
+      kind: Role
+    - group: rbac.authorization.k8s.io
+      kind: RoleBinding
