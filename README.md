@@ -93,7 +93,8 @@ See [`docs/adr/`](docs/adr/) for the reasoning behind this shape.
 | `kairos-upgrade` | That cluster's Kairos OS upgrade round: one `NodeOpUpgrade` at a time, under its own `AppProject`, empty between rounds (ADR 0014) | upgrade image |
 
 Bumping one cluster's version ahead of the other is a one-line change to
-that cluster's `clusters/<name>/apps/<app>/version-patch.yaml`.
+that cluster's `clusters/<name>/apps/<app>/version-patch.yaml`. Renovate
+proposes those bumps, dev before prod (ADR 0017).
 
 MetalLB addresses, each sitting directly above its cluster's kube-vip
 control-plane VIP:
