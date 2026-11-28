@@ -88,6 +88,8 @@ The policy file sets, per cluster, `enabled`, `k3s_minor` (`hold`, `next` or
 2. A scheduled and manually dispatchable workflow, daily for the auto lane and
    weekly for both, in dry-run mode: it writes a job summary and nothing else.
 3. A GitHub App that opens the pull requests for the review lane.
+   Scheduled runs stay dry-run until phase 4; PR branches are
+   `kairos-upgrade/<cluster>/<lane>` and are rewritten on each run.
 4. Auto-merge of the auto lane, once `render` and `nodeop-guard` are required
    checks, and only if a minimum gap has passed since the cluster's last round
    merged and no open issue is labelled `kairos-upgrade-blocked`. Monitoring
