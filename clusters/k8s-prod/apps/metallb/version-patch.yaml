@@ -9,4 +9,4 @@ spec:
     # with no ceiling, so nothing upstream excludes these clusters'
     # Kubernetes v1.35. Unlike the Envoy Gateway pin, this is not half of a
     # coupled version pair.
-    targetRevision: "v0.16.1"
+    targetRevision: "v0.16.2"
