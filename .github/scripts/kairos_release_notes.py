@@ -28,6 +28,25 @@ K3S_TAG = re.compile(r"(?P<version>v\d+\.\d+\.\d+)\+(?P<build>k3s\d+)")
 KAIROS_SECTION = re.compile(r"breaking|important|security|upgrade|deprecat", re.IGNORECASE)
 # What makes a Kairos release need a human: everything above except security.
 KAIROS_BLOCKING = re.compile(r"breaking|important|upgrade|deprecat", re.IGNORECASE)
+# What a Hadron release needs a human to read, beyond its change list.
+HADRON_SECTION = re.compile(r"highlight|breaking|known issue|heads-up|important|upgrade|deprecat", re.IGNORECASE)
+# Upstream renames of Hadron components; extend when Hadron renames more.
+HADRON_RENAMES = {
+    "kernel": "linux",
+    "jsonc": "json-c",
+    "xzutils": "xz",
+    "iconv": "libiconv",
+    "seccomp": "libseccomp",
+    "fts": "musl-fts",
+    "open-scsi": "openscsi",
+    "openvm-tools": "open-vm-tools",
+    "qemu-agent": "qemu",
+    "pkgconfig": "pkgconf",
+    "libnetfilter-conntrack": "libnetfilter_conntrack",
+    "libnetfilter-cthelper": "libnetfilter_cthelper",
+    "libnetfilter-cttimeout": "libnetfilter_cttimeout",
+    "libnetfilter-queue": "libnetfilter_queue",
+}
 BOT_AUTHOR = re.compile(r" by @(renovate|dependabot|github-actions)\[bot\]")
 PULL_REQUEST = re.compile(r"^[*-] (?P<title>.+?) by @\S+ in https://github\.com/\S+/pull/(?P<number>\d+)\s*$")
 ADMONITION = re.compile(r"^>\s*\[!(WARNING|IMPORTANT|CAUTION)\]\s*$", re.IGNORECASE)
@@ -65,6 +84,30 @@ def sections(body, wanted):
     return found
 
 
+def section_block(body, wanted):
+    """(heading, text) for each heading matching `wanted`, up to the next
+    heading of the same or a higher level, so `###` sub-sections stay inside."""
+    lines = (body or "").replace("\r\n", "\n").split("\n")
+    found = []
+    for index, line in enumerate(lines):
+        heading = re.fullmatch(r"(#{1,6})\s+(.+?)\s*#*\s*", line)
+        if not heading or not wanted.search(heading.group(2)):
+            continue
+        level = len(heading.group(1))
+        end = next(
+            (
+                later
+                for later in range(index + 1, len(lines))
+                if re.match(rf"#{{1,{level}}}\s", lines[later])
+            ),
+            len(lines),
+        )
+        text = "\n".join(lines[index + 1 : end]).strip()
+        if text:
+            found.append((heading.group(2), text))
+    return found
+
+
 def blocking_sections(body):
     """Headings of a Kairos release's breaking, important, upgrade or
     deprecation sections."""
@@ -90,8 +133,18 @@ def table_rows(text):
 
 def component_diff(old, new):
     lines = []
+    renamed = {
+        name: HADRON_RENAMES[name]
+        for name in old
+        if name in HADRON_RENAMES and name not in new and HADRON_RENAMES[name] in new and HADRON_RENAMES[name] not in old
+    }
     for name in sorted(set(old) | set(new), key=str.lower):
-        if name not in new:
+        if name in renamed:
+            label, after = f"{name} -> {renamed[name]}", new[renamed[name]]
+            lines.append(f"- {label}: {old[name]} -> {after}" if old[name] != after else f"- {label}: {after}")
+        elif name in renamed.values():
+            continue
+        elif name not in new:
             lines.append(f"- {name}: removed (was {old[name]})")
         elif name not in old:
             lines.append(f"- {name}: added, {new[name]}")
@@ -177,12 +230,22 @@ def hadron_notes(fetch, current, target):
     for tag in sorted(stable, key=version_key):
         if not version_key(current) < version_key(tag) <= version_key(target):
             continue
-        changed = sections(stable[tag].get("body"), re.compile(r"what'?s changed", re.IGNORECASE))
-        kept, bots = pull_requests(changed[0][1] if changed else "")
-        lines += [f"### {tag}", ""] + (kept or ["- no changes other than dependency bots"])
+        body = stable[tag].get("body")
+        changed = sections(body, re.compile(r"what'?s changed", re.IGNORECASE))
+        lines += [f"### {tag}", ""]
+        bots = 0
+        if changed:
+            kept, bots = pull_requests(changed[0][1])
+            lines += kept or ["- no changes other than dependency bots"]
+        noted = section_block(body, HADRON_SECTION)
+        if not changed and not noted:
+            url = stable[tag].get("html_url") or f"https://github.com/{HADRON_REPO}/releases/tag/{tag}"
+            lines.append(f"- no change list in the release notes; see {url}")
         if bots:
             lines.append(f"- and {bots} dependency-bot updates")
         lines.append("")
+        for heading, text in noted:
+            lines += [f"**{heading}**", "", text, ""]
     if current in stable and target in stable:
         old = component_table(stable[current].get("body"))
         new = component_table(stable[target].get("body"))

@@ -544,7 +544,7 @@ class Change:
     new_kustomization: str
 
 
-def header(current, verified, release_url):
+def header(current, verified, release_url, replacing=True):
     target = verified.image
     pushed = f", pushed {verified.pushed}" if verified.pushed else ""
     old_minor, new_minor = minor_of(current.k3s), minor_of(target.k3s)
@@ -563,7 +563,7 @@ def header(current, verified, release_url):
     return "\n".join(
         [
             f"# Upgrade round: {kairos}, {k3s}",
-            f"# {target.flavor} {target.hadron} is the build Kairos {target.kairos} ships: {release_url}",
+            f"# {target.flavor.capitalize()} {target.hadron} is the build Kairos {target.kairos} ships: {release_url}",
             "#",
             "# Verified by .github/scripts/kairos_upgrade.py:",
             f"#   - quay.io tag exists{pushed},",
@@ -571,7 +571,9 @@ def header(current, verified, release_url):
             f"#   - the newest k3s build on the {new_minor} line in that release",
             "#",
             "# Still to do before merging (docs/runbooks/node-upgrade.md):",
-            "#   - the previous round has finished; merging this prunes its object",
+            "#   - the previous round has finished; merging this prunes its object"
+            if replacing
+            else "#   - no round is running (this adds the round file; nothing is pruned)",
             "#   - image pre-pulled on every node",
             "#   - etcd snapshot taken and copied off-node",
             "#   - all nodes Ready, etcd reporting healthy members",
@@ -613,7 +615,7 @@ def plan_change(round_, verified, release_url):
     lines[round_.name_line] = replace_value(lines[round_.name_line], round_.name, new_name)
     lines[round_.image_line] = replace_value(lines[round_.image_line], current.reference, target.reference)
     body_start = next(i for i, line in enumerate(lines) if line.strip() and not line.lstrip().startswith("#"))
-    new_manifest = header(current, verified, release_url) + "\n" + "\n".join(lines[body_start:]) + "\n"
+    new_manifest = header(current, verified, release_url, round_.listed) + "\n" + "\n".join(lines[body_start:]) + "\n"
 
     if round_.listed:
         new_kustomization = replace_entry(round_.kustomization, round_.entry, new_entry)
