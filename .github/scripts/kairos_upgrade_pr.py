@@ -481,8 +481,17 @@ class Proposer:
                              "disablePullRequestAutoMerge")
             return f"auto-merge held #{number}: {reason}"
         if not enabled:
-            self.graphql(ENABLE_MUTATION, {"input": {"pullRequestId": pr["node_id"], "mergeMethod": "MERGE"}},
-                         "enablePullRequestAutoMerge")
+            try:
+                self.graphql(ENABLE_MUTATION, {"input": {"pullRequestId": pr["node_id"], "mergeMethod": "MERGE"}},
+                             "enablePullRequestAutoMerge")
+            except HttpError as err:
+                if "clean status" not in str(err).lower():
+                    raise
+                # Nothing is pending: the checks already passed. Merge now, but
+                # only if the head is still the one we looked at.
+                sha = (pr.get("head") or {}).get("sha") or self.api("GET", f"/pulls/{number}")["head"]["sha"]
+                self.api("PUT", f"/pulls/{number}/merge", {"merge_method": "merge", "sha": sha})
+                return f"merged #{number} (checks already green)"
         return f"auto-merge enabled #{number}"
 
     def propose(self, cluster, lane, info):
