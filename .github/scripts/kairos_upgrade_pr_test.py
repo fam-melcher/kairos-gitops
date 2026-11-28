@@ -72,6 +72,7 @@ class Fake:
         }
         self.routes.update(routes or {})
         self.fail = fail
+        self.enable_error = None
 
     def __call__(self, method, url, body=None):
         key = "GRAPHQL" if url == pr.GRAPHQL else url.replace(f"{API}/repos/{REPO}", "")
@@ -79,6 +80,8 @@ class Fake:
         if self.fail and self.fail == (method, key):
             raise pr.HttpError(method, url, 500, "boom")
         if key == "GRAPHQL" and "AutoMerge" in body["query"]:
+            if self.enable_error and "enable" in body["query"]:
+                return {"errors": [{"message": self.enable_error}]}
             return {"data": {"x": {"pullRequest": {"number": 7}}}}
         if (method, key) not in self.routes:
             raise pr.HttpError(method, url, 404, "Not Found")
@@ -507,6 +510,44 @@ class AutoMergeTest(unittest.TestCase):
         self.assertEqual(out[0], "k8s-prod / auto: unchanged #7 https://x/pull/7")
         self.assertEqual(out[1], "k8s-prod / auto: auto-merge held #7: 1 open item(s) carry the block label")
         self.assertEqual(fake.merges(), [("disablePullRequestAutoMerge", {"pullRequestId": NODE})])
+
+    def clean_fake(self, **kw):
+        fake = Fake({("PUT", "/pulls/7/merge"): {"merged": True},
+                     ("POST", "/pulls"): {"number": 7, "html_url": "https://x/pull/7", "node_id": NODE,
+                                          "head": {"sha": BRANCH_SHA}}})
+        fake.enable_error = "Pull request Pull request is in clean status"
+        return fake
+
+    def test_clean_status_merges_directly_with_sha(self):
+        fake = self.clean_fake()
+        code, out = run(fake, lane="auto")
+        self.assertEqual(code, 0)
+        self.assertEqual(out[-1], "k8s-prod / auto: merged #7 (checks already green)")
+        self.assertEqual(fake.seen("PUT", "/pulls/7/merge")[0][2], {"merge_method": "merge", "sha": BRANCH_SHA})
+
+    def test_direct_merge_refused_is_failure(self):
+        for status in (405, 409):
+            fake = self.clean_fake()
+            fake.routes.pop(("PUT", "/pulls/7/merge"))
+            real = fake.__call__
+
+            def refuse(method, url, body=None, real=real, status=status, fake=fake):
+                if method == "PUT":
+                    fake.calls.append((method, "/pulls/7/merge", body))
+                    raise pr.HttpError(method, url, status, "Head branch was modified")
+                return real(method, url, body)
+
+            code, out = run(refuse, lane="auto")
+            self.assertEqual(code, 1, status)
+            self.assertIn(f"HTTP {status}", out[-1])
+
+    def test_unrelated_graphql_error_is_failure(self):
+        fake = self.clean_fake()
+        fake.enable_error = "Resource not accessible by integration"
+        code, out = run(fake, lane="auto")
+        self.assertEqual(code, 1)
+        self.assertIn("Resource not accessible", out[-1])
+        self.assertEqual(fake.seen("PUT", "/pulls/7/merge"), [])
 
     def test_gap_too_short_holds(self):
         fake = Fake()
