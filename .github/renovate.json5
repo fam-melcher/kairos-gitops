@@ -1,0 +1,151 @@
+// Version updates for everything this repo pins that Dependabot cannot read.
+// Why it looks like this: docs/adr/0017-dependency-updates-with-renovate.md.
+{
+  $schema: "https://docs.renovatebot.com/renovate-schema.json",
+  extends: ["config:recommended"],
+  semanticCommits: "enabled",
+
+  // Only what is declared below. No kubernetes/argocd/helm managers: they
+  // would find the Kairos image in upgrades/ and the NodeOp images.
+  enabledManagers: ["custom.regex", "github-actions"],
+
+  // Kairos, Hadron and k3s are kairos_upgrade.py's (ADR 0014). A NodeOp image
+  // change is a new node operation and is never automated (ADR 0016).
+  ignorePaths: ["clusters/*/upgrades/**", "clusters/*/node-ops/**"],
+
+  dependencyDashboard: { enabled: true },
+  automerge: false,
+  minimumReleaseAge: "7 days",
+
+  // Each app's version is a lone targetRevision in a strategic-merge patch;
+  // its source sits in base/<app>/application.yaml, so it is named here.
+  // The leading digit or v keeps HEAD out.
+  customManagers: [
+    {
+      customType: "regex",
+      managerFilePatterns: ["/^clusters/[^/]+/apps/argocd/version-patch\\.yaml$/"],
+      matchStrings: ["targetRevision: \"?(?<currentValue>v?\\d[^\"\\s]*)\"?"],
+      depNameTemplate: "argoproj/argo-cd",
+      datasourceTemplate: "github-tags",
+    },
+    {
+      customType: "regex",
+      managerFilePatterns: ["/^clusters/[^/]+/apps/metallb/version-patch\\.yaml$/"],
+      matchStrings: ["targetRevision: \"?(?<currentValue>v?\\d[^\"\\s]*)\"?"],
+      depNameTemplate: "metallb/metallb",
+      datasourceTemplate: "github-tags",
+    },
+    {
+      customType: "regex",
+      managerFilePatterns: ["/^clusters/[^/]+/apps/kairos-operator/version-patch\\.yaml$/"],
+      matchStrings: ["targetRevision: \"?(?<currentValue>v?\\d[^\"\\s]*)\"?"],
+      depNameTemplate: "kairos-io/kairos-operator",
+      datasourceTemplate: "github-tags",
+    },
+    {
+      customType: "regex",
+      managerFilePatterns: ["/^clusters/[^/]+/apps/keycloak-operator/version-patch\\.yaml$/"],
+      matchStrings: ["targetRevision: \"?(?<currentValue>v?\\d[^\"\\s]*)\"?"],
+      depNameTemplate: "keycloak/keycloak-k8s-resources",
+      datasourceTemplate: "github-tags",
+    },
+    {
+      customType: "regex",
+      managerFilePatterns: ["/^clusters/[^/]+/apps/cert-manager/version-patch\\.yaml$/"],
+      matchStrings: ["targetRevision: \"?(?<currentValue>v?\\d[^\"\\s]*)\"?"],
+      depNameTemplate: "cert-manager",
+      datasourceTemplate: "helm",
+      registryUrlTemplate: "https://charts.jetstack.io",
+    },
+    {
+      customType: "regex",
+      managerFilePatterns: ["/^clusters/[^/]+/apps/ceph-csi-rbd/version-patch\\.yaml$/"],
+      matchStrings: ["targetRevision: \"?(?<currentValue>v?\\d[^\"\\s]*)\"?"],
+      depNameTemplate: "ceph-csi-rbd",
+      datasourceTemplate: "helm",
+      registryUrlTemplate: "https://ceph.github.io/csi-charts",
+    },
+    {
+      // An OCI chart: its versions are the registry's tags, which come both
+      // with and without a v. Only the v spelling counts, as pinned today.
+      customType: "regex",
+      managerFilePatterns: ["/^clusters/[^/]+/apps/envoy-gateway/version-patch\\.yaml$/"],
+      matchStrings: ["targetRevision: \"?(?<currentValue>v?\\d[^\"\\s]*)\"?"],
+      depNameTemplate: "docker.io/envoyproxy/gateway-helm",
+      datasourceTemplate: "docker",
+      versioningTemplate: "regex:^v(?<major>\\d+)\\.(?<minor>\\d+)\\.(?<patch>\\d+)$",
+    },
+    {
+      // The minor is in the branch name and the version in the file name;
+      // both move together.
+      customType: "regex",
+      managerFilePatterns: ["/^clusters/[^/]+/apps/cnpg-operator/resources/kustomization\\.yaml$/"],
+      matchStrings: [
+        "https://raw\\.githubusercontent\\.com/cloudnative-pg/cloudnative-pg/release-\\d+\\.\\d+/releases/cnpg-(?<currentValue>\\d+\\.\\d+\\.\\d+)\\.yaml",
+      ],
+      autoReplaceStringTemplate: "https://raw.githubusercontent.com/cloudnative-pg/cloudnative-pg/release-{{{newMajor}}}.{{{newMinor}}}/releases/cnpg-{{{newValue}}}.yaml",
+      depNameTemplate: "cloudnative-pg/cloudnative-pg",
+      datasourceTemplate: "github-releases",
+      extractVersionTemplate: "^v(?<version>.+)$",
+    },
+    {
+      customType: "regex",
+      managerFilePatterns: ["/^\\.github/workflows/[^/]+\\.ya?ml$/"],
+      matchStrings: ["'pyyaml==(?<currentValue>[^']+)'"],
+      depNameTemplate: "pyyaml",
+      datasourceTemplate: "pypi",
+    },
+  ],
+
+  // Later rules override earlier ones.
+  packageRules: [
+    {
+      matchUpdateTypes: ["patch"],
+      labels: ["patch"],
+    },
+    {
+      matchUpdateTypes: ["minor", "major"],
+      labels: ["manual-review"],
+      assignees: ["Vonor"],
+      reviewers: ["Vonor"],
+      schedule: ["before 6am on monday"],
+    },
+    {
+      // Dev first, prod later: one PR per cluster, prod's opening a week
+      // after dev's. Renovate cannot wait for the dev PR itself.
+      matchFileNames: ["clusters/k8s-dev/**"],
+      additionalBranchPrefix: "k8s-dev-",
+      commitMessageSuffix: "(k8s-dev)",
+      addLabels: ["k8s-dev"],
+      minimumReleaseAge: "3 days",
+    },
+    {
+      matchFileNames: ["clusters/k8s-prod/**"],
+      additionalBranchPrefix: "k8s-prod-",
+      commitMessageSuffix: "(k8s-prod)",
+      addLabels: ["k8s-prod"],
+      minimumReleaseAge: "10 days",
+    },
+    {
+      matchManagers: ["github-actions"],
+      groupName: "ci tooling",
+      schedule: ["before 6am on monday"],
+    },
+    {
+      matchDepNames: ["pyyaml"],
+      groupName: "ci tooling",
+      schedule: ["before 6am on monday"],
+    },
+    {
+      // Argo CD upgrades itself (ADR 0003, 0004); the others ship CRDs.
+      // Reviewed by hand whatever the update type, also once automerge is on.
+      matchDepNames: [
+        "argoproj/argo-cd",
+        "cert-manager",
+        "keycloak/keycloak-k8s-resources",
+        "cloudnative-pg/cloudnative-pg",
+      ],
+      automerge: false,
+    },
+  ],
+}
