@@ -1,6 +1,6 @@
 # 0020 — Move ceph-csi-rbd from the Helm chart to the Ceph-CSI Operator
 
-- Status: Proposed
+- Status: Accepted (cutover done 2026-11-28)
 - Date: 2026-11-28
 
 Number 0020 was free on `origin/main` (the last ADR there is 0018).
@@ -614,3 +614,40 @@ Rollback: revert PR 3 (documentation and tooling only).
 - <https://ceph.github.io/ceph-csi-operator/index.yaml> (Helm repo index)
 - <https://github.com/ceph/ceph-csi/blob/v3.18.2/README.md> (support matrix)
 - <https://github.com/ceph/ceph-csi/tree/v3.18.2/charts/ceph-csi-rbd/templates/csidriver-crd.yaml>
+
+## Outcome (2026-11-28)
+
+- Step 1 (#67): the operator v1.1.0 runs idle in `ceph-csi-operator-system`.
+- Step 3 (#68, merged 21:20:12 UTC):
+  - About 40 s after Argo CD synced, the chart's pods were gone. The
+    operator's three `ctrlplugin` pods (5/5) and one `nodeplugin` per node
+    (2/2) were Ready.
+  - The `CSIDriver` `rbd.csi.ceph.com` carries the operator's
+    `csi.ceph.io/ownerref`.
+  - The images are cephcsi v3.18.2 (the imageSet pin) and the same sidecar
+    versions as the chart.
+  - `ceph-csi-config` holds the fsid and the mimir monitor.
+  - The StorageClass `standard-rwo` was never deleted: Argo CD kept the
+    identical object.
+- Provisioning: a throwaway 1 Gi PVC bound within seconds, and its pod wrote
+  and read back through `/dev/rbd0`. Deleting it removed the RBD image, with
+  nothing left in the trash.
+- Step 4: `cnpg-keycloak-1` was deleted once.
+  - CNPG's smart shutdown took 180 s, while Keycloak stayed connected.
+  - The new pod started on another node, with its existing PV staged by the
+    operator's node plugin, and was Ready after 205 s.
+  - CNPG reported healthy, and Keycloak's discovery endpoint answered 200
+    throughout.
+  - The node plugin logs `All attempts fail: #1: failed to find device`
+    before each map. That is ceph-csi looking for an existing mapping, and it
+    is harmless: the map, stage and publish followed.
+- Safety nets taken before the cutover:
+  - RBD snapshots `pre-csi-operator-20261128` and
+    `pre-csi-cutover-20261128T2119` of the Keycloak image;
+  - `pg_dump`s;
+  - captures of the PV, StorageClass and CSIDriver.
+- Step 5:
+  - Renovate's Helm-chart manager is replaced by one that tracks the pinned
+    cephcsi image.
+  - ADR 0010 is superseded.
+
