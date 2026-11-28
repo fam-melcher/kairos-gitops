@@ -48,8 +48,9 @@ Renovate, configured in `.github/renovate.json5`.
   auto-merge once the required checks, `kustomize-build` and `nodeop-guard`,
   pass. Minor and major updates stay manual, as does a major runner image.
   Argo CD (it upgrades itself, ADR 0003/0004), cert-manager, the Keycloak
-  operator and the CNPG operator stay manual whatever the update type: each
-  ships CRDs or controls the cluster's own reconciliation. Renovate requests
+  operator, the CNPG operator, kairos-operator (it reboots nodes) and
+  ceph-csi-rbd (the storage driver) stay manual whatever the update type:
+  each ships CRDs, controls the cluster's own reconciliation or carries data. Renovate requests
   no reviews, only assigns the owner, since `main` needs no approvals. There
   is no hourly cap on new PRs, and schedules run in Europe/Berlin time.
 

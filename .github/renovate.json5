@@ -184,6 +184,11 @@
         "cert-manager",
         "keycloak/keycloak-k8s-resources",
         "cloudnative-pg/cloudnative-pg",
+        // Reboots nodes and ships CRDs (ADR 0012/0014); the storage driver.
+        "kairos-io/kairos-operator",
+        "quay.io/kairos/operator",
+        "quay.io/kairos/operator-node-labeler",
+        "ceph-csi-rbd",
       ],
       automerge: false,
     },
