@@ -1,21 +1,27 @@
 #!/usr/bin/env python3
-"""Open or update the Kairos upgrade pull requests (ADR 0018, phase 3).
+"""Open or update the Kairos upgrade pull requests (ADR 0018, phases 3 and 4).
 
 For every enabled cluster and selected lane whose plan status is "update", it
 generates the change in a throwaway worktree, puts one fresh signed commit on
 the branch kairos-upgrade/<cluster>/<lane> through the GraphQL
 createCommitOnBranch mutation, and opens or updates the pull request. It never
-merges and never enables auto-merge. Standard library only.
+merges. On the auto lane only, it then enables auto-merge when every safety gate
+passes (unattended is on, the round file on main is old enough, no open issue or
+pull request carries the block label) and otherwise holds it, disabling
+auto-merge if it was on. The review lane is never auto-merged. Standard library
+only.
 
 The token comes from $GH_TOKEN. The commit is made through the API because
 main requires signed commits: GitHub signs commits made with an App token.
 
 Run: GH_TOKEN=... python3 kairos_upgrade_pr.py --plan plan.json --lane both \
-       --repo owner/name --run-url URL
+       --repo owner/name --run-url URL [--unattended true] \
+       [--min-round-gap-hours 24] [--block-label kairos-upgrade-blocked]
 """
 
 import argparse
 import base64
+import datetime
 import json
 import os
 import re
@@ -35,10 +41,24 @@ GRAPHQL = "https://api.github.com/graphql"
 LANES = ("auto", "review")
 LANE_LABEL = {"review": "manual-review", "auto": "auto-patch"}
 LABEL_COLOR = "ededed"
+DEFAULT_BLOCK_LABEL = "kairos-upgrade-blocked"
+BLOCK_LABEL_DESCRIPTION = "Stops kairos-upgrade auto-merge until closed"
 
 COMMIT_MUTATION = """
 mutation($input: CreateCommitOnBranchInput!) {
   createCommitOnBranch(input: $input) { commit { oid url } }
+}
+"""
+
+ENABLE_MUTATION = """
+mutation($input: EnablePullRequestAutoMergeInput!) {
+  enablePullRequestAutoMerge(input: $input) { pullRequest { number } }
+}
+"""
+
+DISABLE_MUTATION = """
+mutation($input: DisablePullRequestAutoMergeInput!) {
+  disablePullRequestAutoMerge(input: $input) { pullRequest { number } }
 }
 """
 
@@ -208,6 +228,24 @@ def file_changes(entries, read):
     return {"additions": additions, "deletions": sorted(deletions)}
 
 
+def round_age_hours(changed, now):
+    """Hours since the round file last changed on main, or None if never."""
+    return None if changed is None else (now - changed).total_seconds() / 3600
+
+
+def hold_reason(unattended, age_hours, min_gap_hours, blockers):
+    """Why auto-merge must be held, or None when every gate passes."""
+    if not unattended:
+        return "unattended is off in the policy"
+    if age_hours is None:
+        return "the round file has no history on main"
+    if age_hours < min_gap_hours:
+        return f"the round file changed {age_hours:.1f}h ago, minimum {min_gap_hours}h"
+    if blockers:
+        return f"{len(blockers)} open item(s) carry the block label"
+    return None
+
+
 def wanted(plan, lane):
     """Yield (cluster, lane, info) for every enabled update in the selected lanes."""
     for entry in plan.get("clusters", []):
@@ -256,6 +294,12 @@ def git(root, *args, text=True):
     return subprocess.run(["git", "-C", root, *args], capture_output=True, text=text, check=True).stdout
 
 
+def last_round_change(root, base, cluster):
+    """Committer time of the newest commit on origin/<base> touching the round dir."""
+    out = git(root, "log", "-1", "--format=%cI", f"origin/{base}", "--", f"clusters/{cluster}/upgrades/").strip()
+    return datetime.datetime.fromisoformat(out) if out else None
+
+
 def generate_change(root, base, cluster, lane, tmp):
     """Run the planner in a detached worktree off origin/<base>.
 
@@ -288,7 +332,9 @@ def generate_change(root, base, cluster, lane, tmp):
 
 
 class Proposer:
-    def __init__(self, request, repo, base, run_url, assignee="", generate=None, log=print, suffix=None):
+    def __init__(self, request, repo, base, run_url, assignee="", generate=None, log=print, suffix=None,
+                 unattended=False, min_round_gap_hours=24, block_label=DEFAULT_BLOCK_LABEL,
+                 round_changed=None, now=None):
         self.request = request
         self.repo = repo
         self.base = base
@@ -296,6 +342,12 @@ class Proposer:
         self.assignee = assignee
         self.generate = generate
         self.log = log
+        self.unattended = unattended
+        self.min_round_gap_hours = min_round_gap_hours
+        self.block_label = block_label
+        self.round_changed = round_changed or (lambda cluster: None)
+        self.now = now or (lambda: datetime.datetime.now(datetime.timezone.utc))
+        self.block_label_ready = False
         self.suffix = suffix or (lambda: os.environ.get("GITHUB_RUN_ID", "") + secrets.token_hex(3))
 
     def api(self, method, path, body=None):
@@ -393,12 +445,48 @@ class Proposer:
             return max(closed, key=lambda p: p["number"]), "closed"
         return None, None
 
-    def ensure_label(self, name):
-        if self.get_or_none(f"/labels/{name}") is None:
-            self.api("POST", "/labels", {"name": name, "color": LABEL_COLOR})
+    def ensure_label(self, name, description=None):
+        if self.get_or_none(f"/labels/{urllib.parse.quote(name)}") is None:
+            body = {"name": name, "color": LABEL_COLOR}
+            if description:
+                body["description"] = description
+            self.api("POST", "/labels", body)
+
+    def graphql(self, query, variables, what):
+        result = self.request("POST", GRAPHQL, {"query": query, "variables": variables})
+        if result.get("errors"):
+            msgs = "; ".join(e.get("message", "?") for e in result["errors"])
+            raise HttpError("POST", GRAPHQL, 200, f"{what}: {msgs}")
+        return result
+
+    def blockers(self):
+        label = urllib.parse.quote(self.block_label)
+        return self.api("GET", f"/issues?labels={label}&state=open") or []
+
+    def gate_auto_merge(self, cluster, pr):
+        """Enable or hold auto-merge for an auto-lane PR. Returns the report line."""
+        number = pr["number"]
+        if not self.block_label_ready:
+            self.ensure_label(self.block_label, BLOCK_LABEL_DESCRIPTION)
+            self.block_label_ready = True
+        age = round_age_hours(self.round_changed(cluster), self.now())
+        # Cheap gates first; the block label is only looked up when they pass.
+        reason = hold_reason(self.unattended, age, self.min_round_gap_hours, [])
+        if reason is None:
+            reason = hold_reason(True, age, self.min_round_gap_hours, self.blockers())
+        enabled = bool(pr.get("auto_merge"))
+        if reason is not None:
+            if enabled:
+                self.graphql(DISABLE_MUTATION, {"input": {"pullRequestId": pr["node_id"]}},
+                             "disablePullRequestAutoMerge")
+            return f"auto-merge held #{number}: {reason}"
+        if not enabled:
+            self.graphql(ENABLE_MUTATION, {"input": {"pullRequestId": pr["node_id"], "mergeMethod": "MERGE"}},
+                         "enablePullRequestAutoMerge")
+        return f"auto-merge enabled #{number}"
 
     def propose(self, cluster, lane, info):
-        """Returns (verb, number, url, note)."""
+        """Returns (verb, pr, note); pr is the REST pull request object."""
         branch = branch_name(cluster, lane)
         title = headline(cluster, lane, info["target"])
         with tempfile.TemporaryDirectory(prefix="kairos-pr-", dir=os.environ.get("RUNNER_TEMP")) as tmp:
@@ -420,16 +508,16 @@ class Proposer:
             # it while the identical change was on the branch is not overruled).
             # A merged PR is never reopened and a new one is opened instead.
             if not changed and (pr.get("head") or {}).get("sha") == tip:
-                return "left closed", pr["number"], pr["html_url"], ""
+                return "left closed", pr, ""
             self.api("PATCH", f"/pulls/{pr['number']}", {"state": "open"})
             self.api("PATCH", f"/pulls/{pr['number']}", {"title": title, "body": body})
             verb = "reopened"
         elif pr and not changed:
             # The branch is right; the title or body may still be stale.
             if same_text(pr.get("title"), title) and same_text(pr.get("body"), body):
-                return "unchanged", pr["number"], pr["html_url"], ""
+                return "unchanged", pr, ""
             self.api("PATCH", f"/pulls/{pr['number']}", {"title": title, "body": body})
-            return "updated", pr["number"], pr["html_url"], " (body)"
+            return "updated", pr, " (body)"
         elif pr:
             pr = self.api("PATCH", f"/pulls/{pr['number']}", {"title": title, "body": body})
             verb = "updated"
@@ -443,15 +531,18 @@ class Proposer:
         self.api("POST", f"/issues/{number}/labels", {"labels": labels})
         if lane == "review" and self.assignee:
             self.api("POST", f"/issues/{number}/assignees", {"assignees": [self.assignee]})
-        return verb, number, pr["html_url"], ""
+        return verb, pr, ""
 
     def run(self, plan, lane):
         failures = 0
         for cluster, ln, info in wanted(plan, lane):
             try:
-                verb, number, url, note = self.propose(cluster, ln, info)
-                self.log(f"{cluster} / {ln}: {verb} #{number}{note} {url}")
-            except (HttpError, RuntimeError, OSError, subprocess.CalledProcessError) as err:
+                verb, pr, note = self.propose(cluster, ln, info)
+                self.log(f"{cluster} / {ln}: {verb} #{pr['number']}{note} {pr['html_url']}")
+                # Auto-merge is only ever considered on the auto lane, never on a closed PR.
+                if ln == "auto" and verb != "left closed":
+                    self.log(f"{cluster} / {ln}: {self.gate_auto_merge(cluster, pr)}")
+            except (HttpError, RuntimeError, OSError, subprocess.CalledProcessError, ValueError) as err:
                 failures += 1
                 self.log(f"{cluster} / {ln}: FAILED: {err}")
         return 1 if failures else 0
@@ -465,6 +556,10 @@ def main(argv=None):
     parser.add_argument("--base", default="main")
     parser.add_argument("--run-url", required=True)
     parser.add_argument("--root", default=os.getcwd(), help="repo checkout")
+    parser.add_argument("--unattended", choices=("true", "false"), default="false",
+                        help="policy switch: auto-merge only when true")
+    parser.add_argument("--min-round-gap-hours", type=int, default=24)
+    parser.add_argument("--block-label", default=DEFAULT_BLOCK_LABEL)
     parser.add_argument("--assignee", default="", help="assigned on the review lane only")
     args = parser.parse_args(argv)
 
@@ -478,6 +573,10 @@ def main(argv=None):
     proposer = Proposer(
         make_request(token), args.repo, args.base, args.run_url, args.assignee,
         generate=lambda c, l, tmp: generate_change(root, args.base, c, l, tmp),
+        unattended=args.unattended == "true",
+        min_round_gap_hours=args.min_round_gap_hours,
+        block_label=args.block_label,
+        round_changed=lambda c: last_round_change(root, args.base, c),
     )
     return proposer.run(plan, args.lane)
 
