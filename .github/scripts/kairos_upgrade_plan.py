@@ -50,6 +50,9 @@ class ClusterPolicy:
 class Policy:
     clusters: dict
     min_release_age_days: int
+    unattended: bool = False
+    min_round_gap_hours: int = 24
+    block_label: str = "kairos-upgrade-blocked"
 
 
 def load_policy(path):
@@ -69,6 +72,15 @@ def load_policy(path):
     age = data.get("min_release_age_days", 0)
     if not isinstance(age, int) or age < 0:
         fail("min_release_age_days must be a non-negative integer")
+    unattended = data.get("unattended", False)
+    if not isinstance(unattended, bool):
+        fail("unattended must be true or false")
+    gap = data.get("min_round_gap_hours", 24)
+    if isinstance(gap, bool) or not isinstance(gap, int) or gap < 0:
+        fail("min_round_gap_hours must be a non-negative integer")
+    block_label = data.get("block_label", "kairos-upgrade-blocked")
+    if not isinstance(block_label, str) or not block_label.strip():
+        fail("block_label must be a non-empty string")
     clusters = {}
     for name, entry in data["clusters"].items():
         if not isinstance(entry, dict):
@@ -93,7 +105,7 @@ def load_policy(path):
         if not isinstance(soak, int) or soak < 0:
             fail(f"clusters.{name}.soak_days must be a non-negative integer")
         clusters[name] = ClusterPolicy(name, enabled, k3s_minor, after, soak)
-    return Policy(clusters, age)
+    return Policy(clusters, age, unattended, gap, block_label)
 
 
 # --- classification ---------------------------------------------------------
