@@ -1,0 +1,13 @@
+apiVersion: csi.ceph.io/v1
+kind: Driver
+metadata:
+  # The name is the CSI driver name; existing PVs reference it.
+  name: rbd.csi.ceph.com
+  # Must be the operator namespace: the operator only watches there and the
+  # plugin ServiceAccounts and their RBAC bindings live there (ADR 0020).
+  namespace: ceph-csi-operator-system
+spec:
+  imageSet:
+    name: rbd-images
+  controllerPlugin:
+    replicas: 3

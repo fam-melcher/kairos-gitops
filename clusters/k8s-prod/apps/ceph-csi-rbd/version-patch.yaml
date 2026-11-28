@@ -5,5 +5,8 @@ metadata:
   namespace: argocd
 spec:
   source:
-    # Chart version tracks appVersion 1:1.
-    targetRevision: "3.18.2"
+    # HEAD, as for metallb-config: follows the root Application.
+    targetRevision: HEAD
+    # Per-cluster content (monitors, clusterID, pool), not a patched value
+    # (ADR 0007).
+    path: clusters/k8s-prod/apps/ceph-csi-rbd/resources

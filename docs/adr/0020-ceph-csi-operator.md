@@ -286,15 +286,71 @@ Concrete shape:
    Keeping the Application and the namespace is deliberate: the namespace is
    where the immutable Secret reference points and where the Secret lives, and
    it is never deleted by Argo.
-3. Driver, CephConnection and ClientProfile go into namespace `ceph-csi-rbd`
-   (same namespace, required by the controller), next to the Secret. The
-   operator runs separately in `ceph-csi-operator-system`.
+3. Driver, CephConnection, ClientProfile and the image set ConfigMap go into
+   namespace **`ceph-csi-operator-system`**, the operator's own namespace, and
+   the plugins run there. See "Namespace design" below for why this replaced
+   the first draft (CRs in `ceph-csi-rbd`). The credentials Secret stays in
+   `ceph-csi-rbd`.
 4. `ClientProfile` is named with the existing fsid, `StorageClass` is a
    verbatim copy of the live `standard-rwo`.
 5. Renovate: a `github-tags` custom manager for
    `clusters/*/apps/ceph-csi-operator/version-patch.yaml`
    (`depNameTemplate: ceph/ceph-csi-operator`), and removal of the
    `ceph-csi-rbd` helm manager after PR 3.
+
+### Namespace design
+
+Found on the live cluster after step 1: the operator logs
+`manager will only watch for resources in the operator deployed namespace
+{"error": "WATCH_NAMESPACE must be set"}`. The first draft of this ADR assumed
+the CRs could live in `ceph-csi-rbd`. Read at tag v1.1.0:
+
+- `cmd/main.go`: the manager always caches `OPERATOR_NAMESPACE`; additionally,
+  `WATCH_NAMESPACE` is split on `,` and each entry is added. Empty or unset is
+  not "all namespaces": it only logs the error above and watches the operator
+  namespace. `install.yaml` sets `WATCH_NAMESPACE: ""`.
+- `driver_controller.go`: the controller and node plugin workloads are created
+  in the Driver's own namespace. The ServiceAccount names default to
+  `ceph-csi-operator-<type>-{ctrlplugin,nodeplugin}-sa`
+  (`CSI_SERVICE_ACCOUNT_PREFIX=ceph-csi-operator-`). The image set ConfigMap is
+  read from the Driver's namespace (per-Driver) or the operator namespace
+  (OperatorConfig). An `OperatorConfig` is optional (NotFound is ignored).
+- `clientprofile_controller.go`: the CephConnection is looked up in the
+  ClientProfile's namespace and `ceph-csi-config` is written there; the plugins
+  mount it from the Driver's namespace, so all three share one namespace.
+- `deploy/all-in-one/install.yaml`: the plugin ServiceAccounts exist only in
+  `ceph-csi-operator-system`, and every RoleBinding and ClusterRoleBinding for
+  them has that namespace hard-coded as subject.
+  `ceph-csi-operator-rbd-ctrlplugin-cr` grants `get,list,watch` on `secrets`
+  cluster-wide, so the provisioner can read
+  `ceph-csi-rbd/ceph-csi-rbd-credentials` from the other namespace.
+  Upstream's own guide (`kubernetes-installation.md`) deploys Driver,
+  CephConnection and ClientProfile into `ceph-csi-operator-system`.
+
+Two designs:
+
+- **(a)** all operator CRs in `ceph-csi-operator-system`, plugins running there.
+  The documented standard; works with the stock install; no change to the
+  operator Application.
+- **(b)** keep CRs in `ceph-csi-rbd`, set `WATCH_NAMESPACE=ceph-csi-rbd` on the
+  operator Deployment. Needs a patch of upstream's Deployment (our operator
+  Application is a plain directory source, so this means a kustomize wrapper),
+  and the plugins would run in `ceph-csi-rbd` where no ServiceAccount or
+  binding exists: each plugin ServiceAccount, and every Role, RoleBinding and
+  ClusterRoleBinding, would have to be re-created by us.
+
+**Chosen: (a).** (b) swaps a supported layout for a hand-maintained fork of
+upstream's RBAC that must be re-checked at each operator bump. The cost of (a)
+is that the pods run in a namespace without our privileged PodSecurity labels;
+k3s does not enforce PodSecurity today (see the Application comment), and if
+that changes the label has to be added to `Namespace/ceph-csi-operator-system`.
+The `ceph-csi-rbd` namespace stays (Application destination, labels, the
+Secret) but holds no workload. The cross-namespace sync needs no AppProject
+change: `ceph-csi-rbd` uses project `default`.
+
+The immutable PV secret references are untouched: they name
+`ceph-csi-rbd/ceph-csi-rbd-credentials`, the Secret does not move, and the
+provisioner's cluster-wide `get secrets` reaches it.
 
 ## Migration plan
 
@@ -358,14 +414,43 @@ check that every Secret reference in the StorageClass names
 `ceph-csi-rbd-credentials` in `ceph-csi-rbd`. A non-empty parameter diff is a
 stop.
 
+**Result (done, 2026-11-28):**
+
+- `kustomize build clusters/k8s-prod/apps/ceph-csi-rbd/resources` and
+  `kustomize build clusters/k8s-prod` both succeed.
+- The rendered `StorageClass` was compared field by field with the live values
+  captured from the cluster (provisioner, reclaimPolicy, allowVolumeExpansion,
+  volumeBindingMode, default-class annotation, all 12 parameters including the
+  four secret name/namespace pairs): **no difference**, and no extra top-level
+  fields (no `mountOptions`).
+- `Driver`, `CephConnection` and `ClientProfile` were checked against the v1.1.0
+  `install.yaml` CRD schemas: required fields present (`CephConnection`
+  `spec.monitors`, `ClientProfile` `spec.cephConnectionRef`), all property names
+  and types valid, namespaced scope. The `OperatorConfig` is not used.
+- Image pinning: `Driver.spec.imageSet.name` references ConfigMap `rbd-images`
+  in the Driver's namespace, with key `plugin` set to
+  `quay.io/cephcsi/cephcsi:v3.18.2`. The v1.1.0 sidecar defaults
+  (`defaults.go`) are csi-provisioner v6.3.0, csi-resizer v2.2.1,
+  csi-snapshotter v8.6.0, csi-attacher v4.13.0 and csi-node-driver-registrar
+  v2.18.0, equal to the chart 3.18.2 versions, so they are not overridden.
+- Not rehearsable offline, still **unverified**: that Argo accepts the
+  cross-namespace sync, the prune order, the `CSIDriver` handover and the
+  `status.phase` values.
+
 ### Step 3 — PR 2: switch `ceph-csi-rbd` from chart to operator CRs
 
 Repo: change `base/ceph-csi-rbd/application.yaml` from the Helm source to
-`repoURL: https://github.com/fam-melcher/kairos-gitops`, a `path` under
-`clusters/k8s-prod/apps/ceph-csi-rbd/` containing `driver.yaml`
-(`Driver` name `rbd.csi.ceph.com`, `controllerPlugin.replicas: 3`),
-`cephconnection.yaml`, `clientprofile.yaml` (name = fsid, `cephConnectionRef`),
-`storageclass.yaml`. Delete `helm-values-patch.yaml`. Keep
+`repoURL: https://github.com/fam-melcher/kairos-gitops`, `targetRevision: HEAD`
+and `path: clusters/k8s-prod/apps/ceph-csi-rbd/resources`, containing
+`kustomization.yaml`, `driver.yaml` (`Driver` `rbd.csi.ceph.com` in
+`ceph-csi-operator-system`, `controllerPlugin.replicas: 3`,
+`imageSet.name: rbd-images`), `imageset.yaml` (ConfigMap `rbd-images`, `plugin:
+quay.io/cephcsi/cephcsi:v3.18.2`), `cephconnection.yaml` (`mimir`),
+`clientprofile.yaml` (name = fsid, `cephConnectionRef.name: mimir`) and
+`storageclass.yaml` (`standard-rwo`, cluster-scoped). Delete
+`helm-values-patch.yaml`; `version-patch.yaml` now carries `path` and
+`targetRevision`. The pods to verify are in `ceph-csi-operator-system`, not
+`ceph-csi-rbd` (see "Namespace design"). Keep
 `CreateNamespace=true` and the privileged `managedNamespaceMetadata`. The
 mechanism for the per-cluster path follows ADR 0007 (`source.path` in the
 overlay patch, as with `metallb-config`). Remove the chart-specific Renovate
@@ -393,12 +478,12 @@ Verify, in this order:
 
 - `ClientProfile` and `CephConnection` `status.phase` Ready (field name from
   the CRD `status.phase`; expected value **unverified**).
-- `kubectl -n ceph-csi-rbd get pods`: `rbd.csi.ceph.com-ctrlplugin` x3 and
+- `kubectl -n ceph-csi-operator-system get pods`: `rbd.csi.ceph.com-ctrlplugin` x3 and
   `rbd.csi.ceph.com-nodeplugin` on each of the three nodes, all Ready (names
   per upstream's "Verify Installation" output).
 - `kubectl get csidriver rbd.csi.ceph.com -o yaml` carries
   `csi.ceph.io/ownerref`.
-- ConfigMap `ceph-csi-config` in `ceph-csi-rbd` contains the fsid and monitor.
+- ConfigMap `ceph-csi-config` in `ceph-csi-operator-system` contains the fsid and monitor.
 - Keycloak is still Running with no restart; `kubectl get pv` still Bound; the
   Keycloak login page answers.
 - **Provisioning test:** a throwaway 1 Gi PVC in a scratch namespace with
