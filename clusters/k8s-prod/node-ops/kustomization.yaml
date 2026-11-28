@@ -8,5 +8,4 @@ kind: Kustomization
 resources:
   - k3s-oidc-config-v2.yaml
   - usr-libexec-ephemeral.yaml
-  - reboot-test-node-9c271a15.yaml
   - rbd-clean-shutdown.yaml
