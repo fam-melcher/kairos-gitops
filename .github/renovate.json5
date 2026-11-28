@@ -14,6 +14,8 @@
   ignorePaths: ["clusters/*/upgrades/**", "clusters/*/node-ops/**"],
 
   dependencyDashboard: { enabled: true },
+  // Closed while nothing is pending, reopened when an update appears.
+  dependencyDashboardAutoclose: true,
   automerge: false,
   minimumReleaseAge: "7 days",
 
