@@ -11,6 +11,7 @@ would count as a node operation.
 import dataclasses
 import io
 import os
+import re
 import shutil
 import tempfile
 import unittest
@@ -486,6 +487,17 @@ class Generation(RepoCase):
             "resources:\n  - namespace.yaml\n  - hadron-prod-v0-6-3-k3s-v1-36-5.yaml\n",
         )
 
+    def test_header_wording(self):
+        change = ku.plan_change(ku.read_round(self.upgrades), self.verified(), "u")
+        self.assertIn("# Hadron v0.6.3 is the build Kairos v4.4.0 ships", change.new_manifest)
+        self.assertIn("the previous round has finished; merging this prunes its object", change.new_manifest)
+
+    def test_added_round_header_does_not_claim_a_prune(self):
+        round_ = dataclasses.replace(ku.read_round(self.upgrades), listed=False)
+        change = ku.plan_change(round_, self.verified(), "u")
+        self.assertIn("no round is running (this adds the round file; nothing is pruned)", change.new_manifest)
+        self.assertNotIn("merging this prunes", change.new_manifest)
+
     def test_same_minor_header(self):
         change = ku.plan_change(ku.read_round(self.upgrades), self.verified(SAME_MINOR_TAG), "u")
         self.assertIn("k3s v1.35.8 -> v1.35.9 (same minor).", change.new_manifest)
@@ -623,6 +635,45 @@ class ReleaseNotes(unittest.TestCase):
         self.assertIn("- grub: removed (was 2.12)", text)
         self.assertIn("- openssl: added, 3.6.5", text)
         self.assertNotIn("systemd", text)
+
+    def test_hadron_release_without_whats_changed(self):
+        body = (
+            "Intro.\n\n## Highlights\n\n### Password quality in PAM (#653)\n\ncracklib is built in.\n\n"
+            "### sshd hardening (#654)\n\nNo more stig drop-ins.\n\n**Heads-up:** bring your own sshd drop-ins.\n\n"
+            "## Fixes\n\n- **Kernel (#677):** single stage chain\n\n## Known issue\n\nGRUB fonts are not copied on install.\n\n"
+            "## CI and infra\n\narm64 ISO pipeline fixes.\n"
+        )
+        fetch = lambda url: [release("v0.6.0", body=body, repo="kairos-io/hadron")]
+        text = "\n".join(notes.hadron_notes(fetch, "v0.5.3", "v0.6.0"))
+        self.assertIn("cracklib is built in.", text)
+        self.assertIn("### sshd hardening (#654)", text)
+        self.assertIn("**Heads-up:** bring your own", text)
+        self.assertIn("GRUB fonts are not copied on install.", text)
+        self.assertNotIn("arm64 ISO pipeline", text)
+        self.assertNotIn("single stage chain", text)
+        self.assertNotIn("no changes other than dependency bots", text)
+
+    def test_hadron_release_with_nothing_to_read_points_at_the_release(self):
+        fetch = lambda url: [release("v0.6.0", body="Just a sentence.", repo="kairos-io/hadron")]
+        text = "\n".join(notes.hadron_notes(fetch, "v0.5.3", "v0.6.0"))
+        self.assertIn("- no change list in the release notes; see ", text)
+        self.assertNotIn("no changes other than dependency bots", text)
+
+    def test_section_block_keeps_sub_headings(self):
+        body = "## A\n\n### B\n\nx\n\n## C\n\ny\n"
+        self.assertEqual(notes.section_block(body, re.compile("^A$")), [("A", "### B\n\nx")])
+        self.assertEqual(notes.sections(body, re.compile("^A$")), [])
+
+    def test_component_renames_are_one_line(self):
+        old = {"kernel": "7.1.3", "jsonc": "0.19", "grub": "2.12", "linux": "x"}
+        new = {"linux": "7.3", "json-c": "0.19", "grub": "2.12"}
+        self.assertEqual(
+            notes.component_diff({k: v for k, v in old.items() if k != "linux"}, new),
+            ["- jsonc -> json-c: 0.19", "- kernel -> linux: 7.1.3 -> 7.3"],
+        )
+        # a rename is not applied when both names exist on one side
+        both = notes.component_diff({"kernel": "1", "linux": "2"}, {"linux": "3"})
+        self.assertIn("- kernel: removed (was 1)", both)
 
     def test_k3s_notices_components_and_minor_pointer(self):
         text = "\n".join(notes.k3s_notes(Upstream(), "v1.35.8+k3s1", "v1.36.5+k3s1"))
