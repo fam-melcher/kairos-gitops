@@ -1,9 +1,10 @@
 apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
 
-# A single, persistent, cluster-wide NodeOp (ADR 0016) — not one-per-node.
-# A config change means a new file/object name, and the superseded one is
-# removed in the same commit so exactly one object keeps reaching
-# newly-joined nodes.
+# Persistent, cluster-wide NodeOps (ADR 0016), not one-per-node. Each owns one
+# /oem file. A config change means a new file/object name, and the superseded
+# one is removed in the same commit so exactly one object per /oem file keeps
+# reaching newly-joined nodes.
 resources:
   - k3s-oidc-config-v2.yaml
+  - usr-libexec-ephemeral.yaml

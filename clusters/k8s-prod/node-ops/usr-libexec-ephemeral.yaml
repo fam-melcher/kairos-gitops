@@ -1,0 +1,55 @@
+apiVersion: operator.kairos.io/v1alpha1
+kind: NodeOp
+metadata:
+  name: usr-libexec-ephemeral
+  namespace: kairos-system
+spec:
+  # Every Kairos node, not only the control plane: any node's kubelet probes
+  # the flexvolume dir under /usr/libexec (ADR 0019).
+  nodeSelector:
+    matchLabels:
+      kairos.io/managed: "true"
+  # Pinned by digest: it runs as root with the host's /oem mounted.
+  image: busybox:1.37.0@sha256:a7dbc319b1438115a207e11930dc4bb3e643dcb3ec0bdd694bb36cd8fad289ec
+  # An existing file with other content is an operator's own custom mounts;
+  # this NodeOp fails the node rather than overwrite it.
+  preflight:
+    command:
+      - sh
+      - -c
+      - |
+        f=/host/oem/10_user_custom_mounts.yaml
+        if [ -e "$f" ]; then
+          if grep -qF 'CUSTOM_EPHEMERAL_MOUNTS: "/usr/libexec"' "$f"; then
+            echo "10_user_custom_mounts.yaml already mounts /usr/libexec" > /dev/termination-log
+            exit 0
+          fi
+          echo "$f exists without CUSTOM_EPHEMERAL_MOUNTS: \"/usr/libexec\"; refusing to overwrite" >&2
+          exit 1
+        fi
+        exit 0
+  # Upstream's ephemeral-usr-libexec example, verbatim.
+  command:
+    - sh
+    - -c
+    - |
+      set -e
+      cat > /host/oem/10_user_custom_mounts.yaml << 'EOF'
+      name: "user_custom_mounts"
+      stages:
+        rootfs:
+          - name: "user_custom_mounts"
+            environment_file: /run/cos/custom-layout.env
+            environment:
+              CUSTOM_BIND_MOUNTS: ""
+              CUSTOM_EPHEMERAL_MOUNTS: "/usr/libexec"
+      EOF
+      sync
+  hostMountPath: /host
+  cordon: true
+  drainOptions:
+    enabled: true
+  # The mount is only set up in the rootfs stage at boot.
+  rebootOnSuccess: true
+  concurrency: 1
+  stopOnFailure: true
