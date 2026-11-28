@@ -5,8 +5,11 @@ metadata:
   namespace: argocd
 spec:
   source:
-    # Newest release. config/default at any tag pins the *previous* release's
-    # images — v0.2.2 renders operator and node-labeler v0.2.1 — because the
-    # bump commit lands after the tag. The NodeOp and NodeOpUpgrade CRDs are
-    # byte-identical between v0.2.1 and v0.2.2 (ADR 0012).
     targetRevision: "v0.4.0"
+    # config/default at a tag still names the previous release's images: the
+    # bump commit lands after the tag. These pins move with targetRevision; the
+    # operator image also feeds OPERATOR_IMAGE, the reboot pod's image (ADR 0012).
+    kustomize:
+      images:
+        - quay.io/kairos/operator:v0.4.0@sha256:0d9b340727e52be45a74097cdf90190a296707fbe33e8620be2b96e412c5de07
+        - quay.io/kairos/operator-node-labeler:v0.4.0@sha256:b53badbf5f5b21d63284abb842e32da1194ebc3fba0b5062cbf80b45a2f4d51e
