@@ -16,6 +16,8 @@
   // autoclose: closed while nothing is pending, reopened when an update appears.
   dependencyDashboard: { enabled: true, autoclose: true },
   automerge: false,
+  timezone: "Europe/Berlin",
+  prHourlyLimit: 0,
   minimumReleaseAge: "7 days",
 
   // Each app's version is a lone targetRevision in a strategic-merge patch;
@@ -110,14 +112,17 @@
   // Later rules override earlier ones.
   packageRules: [
     {
+      // GitHub's native auto-merge: waits for the required checks on main.
       matchUpdateTypes: ["patch"],
       labels: ["patch"],
+      automerge: true,
+      automergeType: "pr",
+      platformAutomerge: true,
     },
     {
       matchUpdateTypes: ["minor", "major"],
       labels: ["manual-review"],
       assignees: ["Vonor"],
-      reviewers: ["Vonor"],
       schedule: ["before 6am on monday"],
     },
     {
@@ -154,6 +159,22 @@
       matchDepNames: ["pyyaml"],
       groupName: "ci tooling",
       schedule: ["before 6am on monday"],
+    },
+    {
+      // CI tooling: patches and digest pins merge once the checks pass; a
+      // minor or major (e.g. the ubuntu runner) stays manual.
+      matchManagers: ["github-actions"],
+      matchUpdateTypes: ["patch", "digest", "pin", "pinDigest"],
+      automerge: true,
+      automergeType: "pr",
+      platformAutomerge: true,
+    },
+    {
+      matchDepNames: ["pyyaml"],
+      matchUpdateTypes: ["patch"],
+      automerge: true,
+      automergeType: "pr",
+      platformAutomerge: true,
     },
     {
       // Argo CD upgrades itself (ADR 0003, 0004); the others ship CRDs.
