@@ -11,7 +11,7 @@ permissions:
 
 jobs:
   nodeop-guard:
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     # These jobs render and parse; nothing here should take minutes. A bound
     # turns any future non-termination into a red run rather than a job that
     # sits until GitHub's six-hour default kills it.
