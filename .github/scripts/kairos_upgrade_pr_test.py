@@ -17,6 +17,8 @@ TOKEN = "ghs_SECRETTOKEN"
 TARGET = "quay.io/kairos/hadron:v0.6.3-standard-amd64-generic-v4.4.0-k3s-v1.35.10-k3s1"
 BASE_SHA = "b" * 40
 BRANCH_SHA = "c" * 40
+NEW_OID = "d" * 40
+TMP = "kairos-upgrade/tmp/k8s-prod/review-t1"
 PATH = "clusters/k8s-prod/round.yaml"
 CONTENT = b"round: new\n"
 CHANGES = {"additions": {PATH: CONTENT}, "deletions": ["clusters/k8s-prod/old.yaml"]}
@@ -51,13 +53,17 @@ class Fake:
             ("GET", "/pulls?head=owner:kairos-upgrade/k8s-prod/auto&state=open"): [],
             ("POST", "/git/refs"): {},
             ("PATCH", "/git/refs/heads/kairos-upgrade/k8s-prod/review"): {},
+            ("DELETE", f"/git/refs/heads/{TMP}"): None,
+            ("DELETE", f"/git/refs/heads/{TMP.replace('review', 'auto')}"): None,
+            ("GET", "/pulls?head=owner:kairos-upgrade/k8s-prod/review&state=closed"): [],
+            ("GET", "/pulls?head=owner:kairos-upgrade/k8s-prod/auto&state=closed"): [],
             ("POST", "/pulls"): {"number": 7, "html_url": "https://x/pull/7"},
             ("POST", "/labels"): {},
             ("POST", "/issues/7/labels"): [],
             ("POST", "/issues/7/assignees"): {},
             ("GET", "/labels/manual-review"): {},
             ("GET", "/labels/auto-patch"): {},
-            ("POST", "GRAPHQL"): {"data": {"createCommitOnBranch": {"commit": {"oid": "d"}}}},
+            ("POST", "GRAPHQL"): {"data": {"createCommitOnBranch": {"commit": {"oid": NEW_OID}}}},
         }
         self.routes.update(routes or {})
         self.fail = fail
@@ -78,7 +84,8 @@ class Fake:
 def run(fake, lane="review", plan_=None, assignee="Vonor"):
     out = []
     p = pr.Proposer(fake, REPO, "main", "https://run/1", assignee,
-                    generate=lambda c, l, tmp: (CHANGES, "## Body\n"), log=out.append)
+                    generate=lambda c, l, tmp: (CHANGES, "## Body\n"), log=out.append,
+                    suffix=lambda: "t1")
     code = p.run(plan_ or plan(), lane)
     return code, out
 
@@ -123,10 +130,59 @@ class UnlinkTest(unittest.TestCase):
     Z = "\u200b"
 
     def test_urls(self):
-        self.assertEqual(pr.unlink("see https://github.com/kairos-io/kairos/issues/4304"),
-                         "see https://redirect.github.com/kairos-io/kairos/issues/4304")
-        self.assertEqual(pr.unlink("https://example.com/https://github.com/a"),
-                         "https://example.com/https://redirect.github.com/a")
+        self.assertEqual(
+            pr.unlink("see https://github.com/kairos-io/kairos/issues/4304"),
+            f"see [kairos-io/kairos#{self.Z}4304](https://redirect.github.com/kairos-io/kairos/issues/4304)")
+        self.assertEqual(pr.unlink("https://github.com/o/r/pull/5#issuecomment-9"),
+                         f"[o/r#{self.Z}5](https://redirect.github.com/o/r/pull/5)")
+
+    def test_release_run_other(self):
+        self.assertEqual(
+            pr.unlink("https://github.com/kairos-io/kairos/releases/tag/v4.4.0%2Bk3s1"),
+            "[kairos-io/kairos v4.4.0+k3s1](https://redirect.github.com/kairos-io/kairos/releases/tag/v4.4.0%2Bk3s1)")
+        self.assertEqual(pr.unlink("https://github.com/o/r/actions/runs/123"),
+                         "[workflow run 123](https://redirect.github.com/o/r/actions/runs/123)")
+        self.assertEqual(pr.unlink("https://github.com/o/r/compare/v1...v2"),
+                         "[o/r/compare/v1...v2](https://redirect.github.com/o/r/compare/v1...v2)")
+
+    def test_trailing_punctuation(self):
+        Z = self.Z
+        link = f"[o/r#{Z}1](https://redirect.github.com/o/r/issues/1)"
+        self.assertEqual(pr.unlink("(fixes https://github.com/o/r/issues/1)"), f"(fixes {link})")
+        self.assertEqual(pr.unlink("see https://github.com/o/r/issues/1."), f"see {link}.")
+        self.assertEqual(pr.unlink("a https://github.com/o/r/issues/1, b"), f"a {link}, b")
+        self.assertEqual(pr.unlink("x: https://github.com/o/r/issues/1;"), f"x: {link};")
+        self.assertEqual(pr.unlink("(https://github.com/o/r/issues/1)."), f"({link}).")
+
+    def test_existing_links_not_rewrapped(self):
+        Z = self.Z
+        self.assertEqual(pr.unlink("[the fix](https://github.com/o/r/pull/9)"),
+                         "[the fix](https://redirect.github.com/o/r/pull/9)")
+        self.assertEqual(pr.unlink("[#9](https://github.com/o/r/pull/9)"),
+                         f"[#{Z}9](https://redirect.github.com/o/r/pull/9)")
+        self.assertEqual(pr.unlink("<https://github.com/o/r/pull/9>"), "<https://redirect.github.com/o/r/pull/9>")
+        self.assertEqual(pr.unlink('[t](https://github.com/o/r "title")'),
+                         '[t](https://redirect.github.com/o/r "title")')
+        self.assertEqual(pr.unlink("[1]: https://github.com/o/r/pull/9"), "[1]: https://redirect.github.com/o/r/pull/9")
+
+    def test_code_untouched(self):
+        for text in ("`https://github.com/o/r/issues/1 #5 @bob`",
+                     "```\nhttps://github.com/o/r/issues/1\n#5 @bob\n```",
+                     "~~~\nhttps://github.com/o/r\n~~~\n"):
+            self.assertEqual(pr.unlink(text), text)
+        mixed = pr.unlink("a https://github.com/o/r/pull/1 `https://github.com/o/r/pull/1` b #2")
+        self.assertIn("`https://github.com/o/r/pull/1`", mixed)
+        self.assertTrue(mixed.startswith("a [o/r#"))
+        self.assertTrue(mixed.endswith(f"b #{self.Z}2"))
+
+    def test_plain_mode_only_changes_host(self):
+        self.assertEqual(pr.unlink("x https://github.com/a/b/issues/1", markdown=False),
+                         "x https://redirect.github.com/a/b/issues/1")
+
+    def test_no_github_host_or_refs_left(self):
+        out = pr.unlink(NOTES + "https://example.com/https://github.com/a\n(see https://github.com/o/r/pull/2)\n")
+        self.assertNotIn("https://github.com/", out)
+        self.assertIsNone(UNESCAPED_REF.search(out), out)
 
     def test_references(self):
         Z = self.Z
@@ -164,11 +220,13 @@ class ProposeTest(unittest.TestCase):
         code, out = run(fake)
         self.assertEqual(code, 0)
         self.assertEqual(out, ["k8s-prod / review: opened #7 https://x/pull/7"])
-        ref = fake.seen("POST", "/git/refs")[0][2]
-        self.assertEqual(ref, {"ref": f"refs/heads/{REVIEW}", "sha": BASE_SHA})
+        self.assertEqual([c[2] for c in fake.seen("POST", "/git/refs")],
+                         [{"ref": f"refs/heads/{TMP}", "sha": BASE_SHA},
+                          {"ref": f"refs/heads/{REVIEW}", "sha": NEW_OID}])
+        self.assertEqual(len(fake.seen("DELETE", f"/git/refs/heads/{TMP}")), 1)
         inp = fake.seen("POST", "GRAPHQL")[0][2]["variables"]["input"]
         self.assertEqual(inp["expectedHeadOid"], BASE_SHA)
-        self.assertEqual(inp["branch"], {"repositoryNameWithOwner": REPO, "branchName": REVIEW})
+        self.assertEqual(inp["branch"], {"repositoryNameWithOwner": REPO, "branchName": TMP})
         self.assertEqual(inp["fileChanges"]["additions"],
                          [{"path": PATH, "contents": base64.b64encode(CONTENT).decode()}])
         self.assertEqual(inp["fileChanges"]["deletions"], [{"path": "clusters/k8s-prod/old.yaml"}])
@@ -192,12 +250,103 @@ class ProposeTest(unittest.TestCase):
         code, out = run(fake)
         self.assertEqual(code, 0)
         self.assertEqual(out, ["k8s-prod / review: updated #7 https://x/pull/7"])
-        self.assertEqual(fake.seen("PATCH", f"/git/refs/heads/{REVIEW}")[0][2], {"sha": BASE_SHA, "force": True})
+        self.assertEqual(fake.seen("PATCH", f"/git/refs/heads/{REVIEW}")[0][2], {"sha": NEW_OID, "force": True})
         self.assertEqual(len(fake.seen("POST", "GRAPHQL")), 1)
         self.assertEqual(fake.seen("POST", "/pulls"), [])
-        self.assertEqual(fake.seen("POST", "/git/refs"), [])
         patched = fake.seen("PATCH", "/pulls/7")[0][2]
         self.assertTrue(patched["title"].startswith("chore(kairos): k8s-prod"))
+
+    def changed_branch(self, extra=None):
+        return Fake({
+            **ON_BRANCH,
+            ("GET", f"/compare/{BASE_SHA}...{BRANCH_SHA}"): {"ahead_by": 1, "behind_by": 3},
+            ("PATCH", "/pulls/7"): {"number": 7, "html_url": "https://x/pull/7"},
+            **(extra or {}),
+        })
+
+    def test_exact_sequence_and_never_base(self):
+        fake = self.changed_branch({("GET", f"/pulls?head=owner:{REVIEW}&state=open"): [open_pr()]})
+        code, out = run(fake)
+        self.assertEqual(code, 0)
+        order = [(c[0], c[1]) for c in fake.calls if (c[0], c[1]) in {
+            ("POST", "/git/refs"), ("POST", "GRAPHQL"), ("PATCH", f"/git/refs/heads/{REVIEW}"),
+            ("DELETE", f"/git/refs/heads/{TMP}")}]
+        self.assertEqual(order, [
+            ("POST", "/git/refs"), ("POST", "GRAPHQL"),
+            ("PATCH", f"/git/refs/heads/{REVIEW}"), ("DELETE", f"/git/refs/heads/{TMP}")])
+        self.assertEqual(fake.seen("POST", "/git/refs")[0][2], {"ref": f"refs/heads/{TMP}", "sha": BASE_SHA})
+        inp = fake.seen("POST", "GRAPHQL")[0][2]["variables"]["input"]
+        self.assertEqual((inp["branch"]["branchName"], inp["expectedHeadOid"]), (TMP, BASE_SHA))
+        patches = [c[2] for c in fake.calls if c[0] == "PATCH" and c[1].startswith("/git/refs/heads/")]
+        self.assertEqual(patches, [{"sha": NEW_OID, "force": True}])
+        self.assertTrue(all(c[2].get("sha") != BASE_SHA for c in fake.calls
+                            if c[0] == "PATCH" and c[1] == f"/git/refs/heads/{REVIEW}"))
+
+    def test_temp_ref_deleted_when_graphql_fails(self):
+        fake = self.changed_branch({("POST", "GRAPHQL"): {"errors": [{"message": "bad oid"}]}})
+        code, out = run(fake)
+        self.assertEqual(code, 1)
+        self.assertEqual(len(fake.seen("DELETE", f"/git/refs/heads/{TMP}")), 1)
+        self.assertEqual(fake.seen("PATCH", f"/git/refs/heads/{REVIEW}"), [])
+
+    def test_failed_temp_delete_is_not_fatal(self):
+        fake = self.changed_branch({("GET", f"/pulls?head=owner:{REVIEW}&state=open"): [open_pr()]})
+        fake.fail = ("DELETE", f"/git/refs/heads/{TMP}")
+        code, out = run(fake)
+        self.assertEqual(code, 0)
+        self.assertIn("could not delete", out[0])
+
+    def test_closed_unmerged_pr_is_reopened_after_branch_moves(self):
+        closed = {**open_pr(), "state": "closed", "merged_at": None, "head": {"sha": BRANCH_SHA}}
+        older = {**closed, "number": 3}
+        fake = self.changed_branch({
+            ("GET", f"/pulls?head=owner:{REVIEW}&state=open"): [],
+            ("GET", f"/pulls?head=owner:{REVIEW}&state=closed"): [older, closed],
+        })
+        code, out = run(fake)
+        self.assertEqual(out, ["k8s-prod / review: reopened #7 https://x/pull/7"])
+        calls = [(c[0], c[1]) for c in fake.calls]
+        self.assertLess(calls.index(("PATCH", f"/git/refs/heads/{REVIEW}")), calls.index(("PATCH", "/pulls/7")))
+        patches = [c[2] for c in fake.seen("PATCH", "/pulls/7")]
+        self.assertEqual(patches[0], {"state": "open"})
+        self.assertEqual(set(patches[1]), {"title", "body"})
+        self.assertEqual(fake.seen("POST", "/pulls"), [])
+
+    def test_merged_closed_pr_is_not_reopened(self):
+        merged = {**open_pr(), "state": "closed", "merged_at": "2026-01-01T00:00:00Z"}
+        fake = self.changed_branch({
+            ("GET", f"/pulls?head=owner:{REVIEW}&state=open"): [],
+            ("GET", f"/pulls?head=owner:{REVIEW}&state=closed"): [merged],
+        })
+        code, out = run(fake)
+        self.assertEqual(out, ["k8s-prod / review: opened #7 https://x/pull/7"])
+        self.assertEqual(fake.seen("PATCH", "/pulls/7"), [])
+        self.assertEqual(len(fake.seen("POST", "/pulls")), 1)
+
+    def test_closed_pr_with_identical_branch_stays_closed(self):
+        closed = {**open_pr(), "merged_at": None, "head": {"sha": BRANCH_SHA}}
+        fake = Fake({
+            **ON_BRANCH,
+            ("GET", f"/compare/{BASE_SHA}...{BRANCH_SHA}"): {"ahead_by": 1, "behind_by": 0},
+            ("GET", f"/contents/{PATH}?ref={REVIEW}"): contents(CONTENT),
+            ("GET", f"/pulls?head=owner:{REVIEW}&state=closed"): [closed],
+        })
+        code, out = run(fake)
+        self.assertEqual(out, ["k8s-prod / review: left closed #7 https://x/pull/7"])
+        self.assertEqual([c for c in fake.calls if c[0] != "GET"], [])
+
+    def test_closed_pr_with_new_branch_head_is_reopened_without_commit(self):
+        closed = {**open_pr(), "merged_at": None, "head": {"sha": BASE_SHA}}
+        fake = Fake({
+            **ON_BRANCH,
+            ("GET", f"/compare/{BASE_SHA}...{BRANCH_SHA}"): {"ahead_by": 1, "behind_by": 0},
+            ("GET", f"/contents/{PATH}?ref={REVIEW}"): contents(CONTENT),
+            ("GET", f"/pulls?head=owner:{REVIEW}&state=closed"): [closed],
+            ("PATCH", "/pulls/7"): {"number": 7, "html_url": "https://x/pull/7"},
+        })
+        code, out = run(fake)
+        self.assertEqual(out, ["k8s-prod / review: reopened #7 https://x/pull/7"])
+        self.assertEqual(fake.seen("POST", "GRAPHQL"), [])
 
     def test_idempotent(self):
         fake = Fake({
