@@ -7,4 +7,4 @@ spec:
   source:
     # Pinned stable release, verified current (not nightly) as of this
     # design round — see opencode/agents/reports/keycloak-01.md §1.
-    targetRevision: "26.7.4"
+    targetRevision: "26.8.2"
