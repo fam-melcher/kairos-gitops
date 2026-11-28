@@ -18,6 +18,7 @@ import argparse
 import base64
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -67,6 +68,25 @@ def headline(cluster, lane, target):
     )
 
 
+ZWSP = "\u200b"
+# `#123` and `owner/repo#123`, but not `&#8203;`, `abc#1`, a path `x/#1` or an
+# already escaped `#<ZWSP>123`. Headings (`# Title`) have no digit after `#`.
+_REF = re.compile(r"(?<![\w/&\u200b])((?:[\w.-]+/[\w.-]+)?#)(\d+)")
+# `@name` at the start of the text or after whitespace or an opening bracket,
+# quote or emphasis mark. `user@example.com` has a word character before the @.
+_MENTION = re.compile(r"(?<![^\s(\[{*_\"'>,;])@(?=[A-Za-z0-9])")
+
+
+def unlink(text):
+    """Stop GitHub from cross-referencing or notifying from upstream text.
+
+    Same as Renovate: github.com links go through redirect.github.com, issue
+    and PR references and @mentions get a zero-width space. Idempotent."""
+    text = text.replace("https://github.com/", "https://redirect.github.com/")
+    text = _REF.sub(lambda m: m.group(1) + ZWSP + m.group(2), text)
+    return _MENTION.sub("@" + ZWSP, text)
+
+
 def commit_body(reasons):
     return "\n".join(f"- {r}" for r in reasons or [])
 
@@ -77,6 +97,11 @@ def pr_body(notes, run_url, branch):
         f"Opened by the kairos-upgrade workflow: {run_url}\n\n"
         f"Branch `{branch}` is rewritten on every run; do not push to it by hand.\n"
     )
+
+
+def same_text(a, b):
+    """Compare API text with ours; GitHub may return CRLF and null for empty."""
+    return (a or "").replace("\r\n", "\n") == (b or "").replace("\r\n", "\n")
 
 
 def labels_for(cluster, lane):
@@ -260,7 +285,7 @@ class Proposer:
             self.api("POST", "/labels", {"name": name, "color": LABEL_COLOR})
 
     def propose(self, cluster, lane, info):
-        """Returns (verb, number, url)."""
+        """Returns (verb, number, url, note)."""
         branch = branch_name(cluster, lane)
         title = headline(cluster, lane, info["target"])
         with tempfile.TemporaryDirectory(prefix="kairos-pr-", dir=os.environ.get("RUNNER_TEMP")) as tmp:
@@ -268,14 +293,18 @@ class Proposer:
         if not changes["additions"] and not changes["deletions"]:
             raise RuntimeError("the planner produced no change")
         base_sha = self.api("GET", f"/git/ref/heads/{self.base}")["object"]["sha"]
-        body = pr_body(notes, self.run_url, branch)
+        body = unlink(pr_body(notes, self.run_url, branch))
 
         changed = self.point_branch(branch, base_sha, changes)
         pr = self.find_pr(branch)
         if not changed and pr:
-            return "unchanged", pr["number"], pr["html_url"]
+            # The branch is right; the title or body may still be stale.
+            if same_text(pr.get("title"), title) and same_text(pr.get("body"), body):
+                return "unchanged", pr["number"], pr["html_url"], ""
+            self.api("PATCH", f"/pulls/{pr['number']}", {"title": title, "body": body})
+            return "updated", pr["number"], pr["html_url"], " (body)"
         if changed:
-            self.commit(branch, base_sha, title, commit_body(info.get("reasons")), changes)
+            self.commit(branch, base_sha, title, unlink(commit_body(info.get("reasons"))), changes)
         if pr:
             pr = self.api("PATCH", f"/pulls/{pr['number']}", {"title": title, "body": body})
             verb = "updated"
@@ -289,14 +318,14 @@ class Proposer:
         self.api("POST", f"/issues/{number}/labels", {"labels": labels})
         if lane == "review" and self.assignee:
             self.api("POST", f"/issues/{number}/assignees", {"assignees": [self.assignee]})
-        return verb, number, pr["html_url"]
+        return verb, number, pr["html_url"], ""
 
     def run(self, plan, lane):
         failures = 0
         for cluster, ln, info in wanted(plan, lane):
             try:
-                verb, number, url = self.propose(cluster, ln, info)
-                self.log(f"{cluster} / {ln}: {verb} #{number} {url}")
+                verb, number, url, note = self.propose(cluster, ln, info)
+                self.log(f"{cluster} / {ln}: {verb} #{number}{note} {url}")
             except (HttpError, RuntimeError, OSError, subprocess.CalledProcessError) as err:
                 failures += 1
                 self.log(f"{cluster} / {ln}: FAILED: {err}")
