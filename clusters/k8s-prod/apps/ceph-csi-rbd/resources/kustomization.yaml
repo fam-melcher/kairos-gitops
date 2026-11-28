@@ -1,0 +1,9 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+resources:
+  - imageset.yaml
+  - driver.yaml
+  - cephconnection.yaml
+  - clientprofile.yaml
+  - storageclass.yaml
