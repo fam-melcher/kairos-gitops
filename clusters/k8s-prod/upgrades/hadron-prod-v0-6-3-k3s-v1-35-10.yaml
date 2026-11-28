@@ -1,0 +1,28 @@
+# Upgrade round: Kairos v4.3.0 -> v4.7.0, k3s v1.35.8 -> v1.35.10 (same minor).
+# Hadron v0.6.3 is the build Kairos v4.7.0 ships: https://github.com/kairos-io/kairos/releases/tag/v4.7.0
+#
+# Verified by .github/scripts/kairos_upgrade.py:
+#   - quay.io tag exists, pushed 2026-11-23,
+#     digest sha256:5e6d33c077e67e4a0060e348dd9fd3266842d9695a17ba19c47faadb0d8a4d15
+#   - the newest k3s build on the v1.35 line in that release
+#
+# Still to do before merging (docs/runbooks/node-upgrade.md):
+#   - no round is running (this adds the round file; nothing is pruned)
+#   - image pre-pulled on every node
+#   - etcd snapshot taken and copied off-node
+#   - all nodes Ready, etcd reporting healthy members
+#   - paired kairos-configs pull request bumping scripts/build-iso.sh
+apiVersion: operator.kairos.io/v1alpha1
+kind: NodeOpUpgrade
+metadata:
+  name: hadron-prod-v0-6-3-k3s-v1-35-10
+  namespace: kairos-system
+spec:
+  image: quay.io/kairos/hadron:v0.6.3-standard-amd64-generic-v4.7.0-k3s-v1.35.10-k3s1
+  nodeSelector:
+    matchLabels:
+      kairos.io/managed: "true"
+  # One node at a time: the operator holds the slot until the node has rebooted
+  # and rejoined, and stops the round if one does not (ADR 0014).
+  concurrency: 1
+  stopOnFailure: true
