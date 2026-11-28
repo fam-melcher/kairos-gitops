@@ -1,0 +1,61 @@
+apiVersion: operator.kairos.io/v1alpha1
+kind: NodeOp
+metadata:
+  name: k3s-disable-local-storage
+  namespace: kairos-system
+spec:
+  # Every Kairos node: every node is a k3s server and all must carry the same
+  # disable list (ADR 0022).
+  nodeSelector:
+    matchLabels:
+      kairos.io/managed: "true"
+  # Pinned by digest: it runs as root with the host's /oem mounted.
+  image: busybox:1.37.0@sha256:a7dbc319b1438115a207e11930dc4bb3e643dcb3ec0bdd694bb36cd8fad289ec
+  # The marker line is the version. A file without it is not ours; fail the
+  # node rather than overwrite it.
+  preflight:
+    command:
+      - sh
+      - -c
+      - |
+        f=/host/oem/92-k3s-disable-local-storage.yaml
+        if [ -e "$f" ]; then
+          if grep -qxF '# k3s-disable-local-storage v1' "$f"; then
+            echo "92-k3s-disable-local-storage.yaml already at v1" > /dev/termination-log
+            exit 0
+          fi
+          echo "$f exists without the v1 marker; refusing to overwrite" >&2
+          exit 1
+        fi
+        exit 0
+  command:
+    - sh
+    - -c
+    - |
+      set -e
+      cat > /host/oem/92-k3s-disable-local-storage.yaml << 'EOF'
+      #cloud-config
+      # k3s-disable-local-storage v1
+      stages:
+        initramfs:
+          - name: "disable k3s local-storage add-on"
+            commands:
+              - mkdir -p /etc/rancher/k3s/config.yaml.d
+            files:
+              - path: /etc/rancher/k3s/config.yaml.d/95-disable-local-storage.yaml
+                permissions: 0600
+                owner: 0
+                group: 0
+                content: |
+                  disable+:
+                    - local-storage
+      EOF
+      sync
+  hostMountPath: /host
+  cordon: true
+  drainOptions:
+    enabled: true
+  # k3s reads config.yaml.d only at start; the reboot applies it.
+  rebootOnSuccess: true
+  concurrency: 1
+  stopOnFailure: true
