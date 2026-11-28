@@ -77,12 +77,12 @@
       registryUrlTemplate: "https://charts.jetstack.io",
     },
     {
+      // The driver image the Ceph-CSI Operator deploys, pinned in the Driver's
+      // imageSet ConfigMap (ADR 0020); the operator's own default may lag.
       customType: "regex",
-      managerFilePatterns: ["/^clusters/[^/]+/apps/ceph-csi-rbd/version-patch\\.yaml$/"],
-      matchStrings: ["targetRevision: \"?(?<currentValue>v?\\d[^\"\\s]*)\"?"],
-      depNameTemplate: "ceph-csi-rbd",
-      datasourceTemplate: "helm",
-      registryUrlTemplate: "https://ceph.github.io/csi-charts",
+      managerFilePatterns: ["/^clusters/[^/]+/apps/ceph-csi-rbd/resources/imageset\\.yaml$/"],
+      matchStrings: ["(?<depName>quay\\.io/cephcsi/cephcsi):(?<currentValue>v[^\"\\s@]+)"],
+      datasourceTemplate: "docker",
     },
     {
       // An OCI chart: its versions are the registry's tags, which come both
@@ -195,7 +195,7 @@
         "kairos-io/kairos-operator",
         "quay.io/kairos/operator",
         "quay.io/kairos/operator-node-labeler",
-        "ceph-csi-rbd",
+        "quay.io/cephcsi/cephcsi",
         // The operator manages the storage driver (ADR 0020).
         "ceph/ceph-csi-operator",
       ],
