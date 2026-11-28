@@ -1,0 +1,8 @@
+apiVersion: csi.ceph.io/v1
+kind: CephConnection
+metadata:
+  name: mimir
+  namespace: ceph-csi-operator-system
+spec:
+  monitors:
+    - "192.168.30.147:6789"

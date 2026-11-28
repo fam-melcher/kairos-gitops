@@ -1,0 +1,10 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: rbd-images
+  namespace: ceph-csi-operator-system
+data:
+  # Only the driver image is pinned: the operator's v1.1.0 default is cephcsi
+  # v3.18.1, we run 3.18.2. The sidecar defaults of v1.1.0 already equal the
+  # versions chart 3.18.2 ships, so they are left alone (ADR 0020).
+  plugin: quay.io/cephcsi/cephcsi:v3.18.2

@@ -1,0 +1,25 @@
+apiVersion: storage.k8s.io/v1
+kind: StorageClass
+metadata:
+  name: standard-rwo
+  annotations:
+    storageclass.kubernetes.io/is-default-class: "true"
+provisioner: rbd.csi.ceph.com
+reclaimPolicy: Delete
+allowVolumeExpansion: true
+volumeBindingMode: Immediate
+parameters:
+  clusterID: dbab1dc0-8c07-11f1-82cc-0025904677a2
+  pool: k8s-prod-rbd
+  imageFeatures: layering
+  csi.storage.k8s.io/fstype: ext4
+  # Created by hand, holds client.k8s-prod-rbd. Immutable references from the
+  # existing PV name this namespace; the Secret must stay here.
+  csi.storage.k8s.io/provisioner-secret-name: ceph-csi-rbd-credentials
+  csi.storage.k8s.io/provisioner-secret-namespace: ceph-csi-rbd
+  csi.storage.k8s.io/controller-expand-secret-name: ceph-csi-rbd-credentials
+  csi.storage.k8s.io/controller-expand-secret-namespace: ceph-csi-rbd
+  csi.storage.k8s.io/controller-publish-secret-name: ceph-csi-rbd-credentials
+  csi.storage.k8s.io/controller-publish-secret-namespace: ceph-csi-rbd
+  csi.storage.k8s.io/node-stage-secret-name: ceph-csi-rbd-credentials
+  csi.storage.k8s.io/node-stage-secret-namespace: ceph-csi-rbd

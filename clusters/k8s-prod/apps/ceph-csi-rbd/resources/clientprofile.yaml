@@ -1,0 +1,10 @@
+apiVersion: csi.ceph.io/v1
+kind: ClientProfile
+metadata:
+  # Must equal the Ceph fsid: it is the clusterID inside every existing PV's
+  # volumeHandle and StorageClass. Never rename.
+  name: dbab1dc0-8c07-11f1-82cc-0025904677a2
+  namespace: ceph-csi-operator-system
+spec:
+  cephConnectionRef:
+    name: mimir

@@ -8,15 +8,11 @@ metadata:
 spec:
   project: default
   source:
-    # Helm rather than deploy/rbd/kubernetes: those manifests hardcode
-    # `namespace: default` and omit two of the three ConfigMaps the node
-    # plugin mounts. See ADR 0010.
-    repoURL: https://ceph.github.io/csi-charts
-    chart: ceph-csi-rbd
-    # targetRevision and helm.values intentionally absent — supplied per
-    # cluster by clusters/<name>/apps/ceph-csi-rbd/version-patch.yaml.
-    helm:
-      releaseName: ceph-csi-rbd
+    # The driver is the Ceph-CSI Operator's Driver CR, not the Helm chart
+    # (ADR 0020). The operator itself is the ceph-csi-operator Application.
+    repoURL: https://github.com/fam-melcher/kairos-gitops
+    # path and targetRevision intentionally absent — supplied per cluster by
+    # clusters/<name>/apps/ceph-csi-rbd/version-patch.yaml.
   destination:
     server: https://kubernetes.default.svc
     namespace: ceph-csi-rbd
@@ -25,7 +21,9 @@ spec:
       prune: true
       selfHeal: true
     syncOptions:
-      # The chart ships no Namespace of its own.
+      # Keeps the namespace that holds ceph-csi-rbd-credentials, which the
+      # existing PV references immutably. The CRs themselves live in
+      # ceph-csi-operator-system (ADR 0020).
       - CreateNamespace=true
     managedNamespaceMetadata:
       labels:
