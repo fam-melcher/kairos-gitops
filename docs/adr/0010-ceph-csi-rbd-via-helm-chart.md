@@ -1,6 +1,6 @@
 # 0010 — ceph-csi-rbd via the upstream Helm chart
 
-- Status: Accepted
+- Status: Superseded by [0020](0020-ceph-csi-operator.md)
 - Date: 2026-07-30
 
 ## Context
