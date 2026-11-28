@@ -1,8 +1,9 @@
-# Proposes the next Kairos OS upgrade round (ADR 0018). This is phase 2: a dry
-# run. It plans, previews each proposed change in a throwaway worktree and
-# reports in the job summary. It pushes nothing and opens no PR, issue or
-# comment. Phase 3 will use the App token minted below to open the PRs; here
-# the token only proves the App is installed and can read this repo.
+# Proposes the next Kairos OS upgrade round (ADR 0018). Phase 3: a manual
+# dispatch with dry_run=false opens or updates one pull request per cluster and
+# lane (branch kairos-upgrade/<cluster>/<lane>, one signed commit made through
+# the API with the App token). Scheduled runs stay dry: they plan, preview each
+# change in a throwaway worktree and report in the job summary only. Nothing is
+# merged or auto-merged here; that is phase 4.
 name: kairos-upgrade
 
 on:
@@ -23,7 +24,7 @@ on:
         type: string
         default: ""
       dry_run:
-        description: Only report in the job summary (PR creation comes in phase 3)
+        description: Only report in the job summary (false opens or updates pull requests)
         type: boolean
         default: true
 
@@ -43,15 +44,9 @@ jobs:
     env:
       LANE: ${{ github.event_name == 'workflow_dispatch' && inputs.lane || (github.event.schedule == '0 4 * * *' && 'auto' || 'both') }}
       CLUSTER: ${{ inputs.cluster }}
+      # Schedules are always dry; only a manual dispatch can turn it off.
+      DRY_RUN: ${{ github.event_name != 'workflow_dispatch' || inputs.dry_run }}
     steps:
-      # Fail before spending a plan on a run that was asked to do something
-      # this phase cannot do.
-      - name: Require dry run
-        if: github.event_name == 'workflow_dispatch' && !inputs.dry_run
-        run: |
-          echo "::error::dry_run=false is not supported yet: PR creation comes in phase 3 (ADR 0018)."
-          exit 1
-
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           # The planner reads history for the round bootstrap and the dev to
@@ -69,11 +64,15 @@ jobs:
           python3 kairos_upgrade_test.py
           python3 kairos_upgrade_plan_test.py
           python3 kairos_upgrade_summary_test.py
+          python3 kairos_upgrade_pr_test.py
 
-      # Down-scoped to read access on this one repository, so a bug in a later
-      # step cannot do more than the dry run needs.
-      - name: Mint App token
-        id: app-token
+      # Down-scoped to this one repository. A dry run only reads. A real run
+      # needs contents (the branch and commit), pull requests and issues
+      # (labels and assignees are issues API). Two steps with opposite
+      # conditions, so the permissions are never computed from expressions.
+      - name: Mint App token (read only)
+        id: app-token-ro
+        if: env.DRY_RUN == 'true'
         uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
         with:
           client-id: ${{ vars.AUTOMATION_APP_CLIENT_ID }}
@@ -82,10 +81,23 @@ jobs:
           repositories: ${{ github.event.repository.name }}
           permission-contents: read
 
+      - name: Mint App token (write)
+        id: app-token-rw
+        if: env.DRY_RUN != 'true'
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          client-id: ${{ vars.AUTOMATION_APP_CLIENT_ID }}
+          private-key: ${{ secrets.AUTOMATION_APP_PRIVATE_KEY }}
+          owner: ${{ github.repository_owner }}
+          repositories: ${{ github.event.repository.name }}
+          permission-contents: write
+          permission-pull-requests: write
+          permission-issues: write
+
       # Fails the job if the App is not installed here or the secret is wrong.
       - name: Check the App can read the repo
         env:
-          GH_TOKEN: ${{ steps.app-token.outputs.token }}
+          GH_TOKEN: ${{ steps.app-token-rw.outputs.token || steps.app-token-ro.outputs.token }}
         run: gh api "repos/${{ github.repository }}" --jq .full_name
 
       # A failing planner must not hide the summary, so the exit code is kept
@@ -108,6 +120,22 @@ jobs:
           python3 .github/scripts/kairos_upgrade_summary.py \
             --plan plan.json --lane "${LANE}" --trigger "${{ github.event_name }}" \
             --exit-code "${{ steps.plan.outputs.exit_code }}"
+
+      # Runs after the summary, so a failure here cannot hide it.
+      - name: Open or update pull requests
+        id: open-prs
+        if: env.DRY_RUN != 'true' && steps.plan.outputs.exit_code == '0'
+        env:
+          GH_TOKEN: ${{ steps.app-token-rw.outputs.token }}
+        run: |
+          set -o pipefail
+          python3 .github/scripts/kairos_upgrade_pr.py \
+            --plan plan.json --lane "${LANE}" --repo "${GITHUB_REPOSITORY}" --base main \
+            --run-url "${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}" \
+            --assignee Vonor | tee prs.txt
+          code=${PIPESTATUS[0]}
+          { echo "## Pull requests"; echo; sed 's/^/- /' prs.txt; } >> "$GITHUB_STEP_SUMMARY"
+          exit "$code"
 
       - name: Fail if the planner failed
         if: steps.plan.outputs.exit_code != '0'
