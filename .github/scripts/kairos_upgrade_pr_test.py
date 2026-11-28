@@ -6,6 +6,7 @@ Run: python3 .github/scripts/kairos_upgrade_pr_test.py
 """
 
 import base64
+import datetime
 import re
 import unittest
 
@@ -20,6 +21,8 @@ BRANCH_SHA = "c" * 40
 NEW_OID = "d" * 40
 TMP = "kairos-upgrade/tmp/k8s-prod/review-t1"
 PATH = "clusters/k8s-prod/round.yaml"
+NODE = "PR_kwDO7"
+AUTO = "kairos-upgrade/k8s-prod/auto"
 CONTENT = b"round: new\n"
 CHANGES = {"additions": {PATH: CONTENT}, "deletions": ["clusters/k8s-prod/old.yaml"]}
 
@@ -57,35 +60,55 @@ class Fake:
             ("DELETE", f"/git/refs/heads/{TMP.replace('review', 'auto')}"): None,
             ("GET", "/pulls?head=owner:kairos-upgrade/k8s-prod/review&state=closed"): [],
             ("GET", "/pulls?head=owner:kairos-upgrade/k8s-prod/auto&state=closed"): [],
-            ("POST", "/pulls"): {"number": 7, "html_url": "https://x/pull/7"},
+            ("POST", "/pulls"): {"number": 7, "html_url": "https://x/pull/7", "node_id": NODE},
             ("POST", "/labels"): {},
             ("POST", "/issues/7/labels"): [],
             ("POST", "/issues/7/assignees"): {},
             ("GET", "/labels/manual-review"): {},
             ("GET", "/labels/auto-patch"): {},
             ("POST", "GRAPHQL"): {"data": {"createCommitOnBranch": {"commit": {"oid": NEW_OID}}}},
+            ("GET", "/labels/kairos-upgrade-blocked"): {},
+            ("GET", "/issues?labels=kairos-upgrade-blocked&state=open"): [],
         }
         self.routes.update(routes or {})
         self.fail = fail
+        self.enable_error = None
 
     def __call__(self, method, url, body=None):
         key = "GRAPHQL" if url == pr.GRAPHQL else url.replace(f"{API}/repos/{REPO}", "")
         self.calls.append((method, key, body))
         if self.fail and self.fail == (method, key):
             raise pr.HttpError(method, url, 500, "boom")
+        if key == "GRAPHQL" and "AutoMerge" in body["query"]:
+            if self.enable_error and "enable" in body["query"]:
+                return {"errors": [{"message": self.enable_error}]}
+            return {"data": {"x": {"pullRequest": {"number": 7}}}}
         if (method, key) not in self.routes:
             raise pr.HttpError(method, url, 404, "Not Found")
         return self.routes[(method, key)]
 
     def seen(self, method, key):
-        return [c for c in self.calls if c[0] == method and c[1] == key]
+        found = [c for c in self.calls if c[0] == method and c[1] == key]
+        if key == "GRAPHQL":  # the commit mutation only; see merges() for the rest
+            found = [c for c in found if "AutoMerge" not in c[2]["query"]]
+        return found
+
+    def merges(self):
+        """(mutation name, input) for every auto-merge mutation."""
+        return [(re.search(r"(\w+AutoMerge)\(", c[2]["query"]).group(1), c[2]["variables"]["input"])
+                for c in self.calls if c[1] == "GRAPHQL" and "AutoMerge" in c[2]["query"]]
 
 
-def run(fake, lane="review", plan_=None, assignee="Vonor"):
+NOW = datetime.datetime(2026, 11, 28, 12, 0, tzinfo=datetime.timezone.utc)
+OLD = NOW - datetime.timedelta(hours=48)
+
+
+def run(fake, lane="review", plan_=None, assignee="Vonor", **gates):
     out = []
+    gates = {"unattended": True, "round_changed": lambda c: OLD, "now": lambda: NOW, **gates}
     p = pr.Proposer(fake, REPO, "main", "https://run/1", assignee,
                     generate=lambda c, l, tmp: (CHANGES, "## Body\n"), log=out.append,
-                    suffix=lambda: "t1")
+                    suffix=lambda: "t1", **gates)
     code = p.run(plan_ or plan(), lane)
     return code, out
 
@@ -433,7 +456,8 @@ class ProposeTest(unittest.TestCase):
         fake = Fake()
         code, out = run(fake, lane="auto")
         self.assertEqual(code, 0)
-        self.assertEqual(out, ["k8s-prod / auto: opened #7 https://x/pull/7"])
+        self.assertEqual(out, ["k8s-prod / auto: opened #7 https://x/pull/7",
+                               "k8s-prod / auto: auto-merge enabled #7"])
         self.assertEqual(fake.seen("POST", "/issues/7/labels")[0][2], {"labels": ["auto-patch", "k8s-prod"]})
         self.assertEqual(fake.seen("POST", "/issues/7/assignees"), [])
 
@@ -443,7 +467,123 @@ class ProposeTest(unittest.TestCase):
         self.assertTrue(all("review" not in c[1] for c in fake.calls))
         fake = Fake()
         code, out = run(fake, lane="both")
-        self.assertEqual(len(out), 2)  # k8s-off is disabled
+        self.assertEqual(len([o for o in out if "opened" in o]), 2)  # k8s-off is disabled
+
+
+class AutoMergeTest(unittest.TestCase):
+    BLOCKERS = ("GET", "/issues?labels=kairos-upgrade-blocked&state=open")
+
+    def test_gates_pass_enables(self):
+        fake = Fake()
+        code, out = run(fake, lane="auto")
+        self.assertEqual(code, 0)
+        self.assertEqual(out[-1], "k8s-prod / auto: auto-merge enabled #7")
+        self.assertEqual(fake.merges(), [("enablePullRequestAutoMerge", {"pullRequestId": NODE, "mergeMethod": "MERGE"})])
+
+    def test_block_label_creates_missing_label(self):
+        fake = Fake()
+        del fake.routes[("GET", "/labels/kairos-upgrade-blocked")]
+        run(fake, lane="auto")
+        created = [c[2] for c in fake.seen("POST", "/labels") if c[2]["name"] == "kairos-upgrade-blocked"]
+        self.assertEqual(created, [{"name": "kairos-upgrade-blocked", "color": pr.LABEL_COLOR,
+                                    "description": "Stops kairos-upgrade auto-merge until closed"}])
+
+    def test_blocked_holds_without_enable(self):
+        fake = Fake({self.BLOCKERS: [{"number": 99}]})
+        code, out = run(fake, lane="auto")
+        self.assertEqual(code, 0)
+        self.assertEqual(out[-1], "k8s-prod / auto: auto-merge held #7: 1 open item(s) carry the block label")
+        self.assertEqual(fake.merges(), [])
+
+    def test_blocked_disables_when_previously_enabled(self):
+        enabled = {**open_pr(), "node_id": NODE, "auto_merge": {"merge_method": "merge"}}
+        fake = Fake({
+            self.BLOCKERS: [{"number": 99}],
+            ("GET", f"/git/ref/heads/{AUTO}"): {"object": {"sha": BRANCH_SHA}},
+            ("GET", f"/compare/{BASE_SHA}...{BRANCH_SHA}"): {"ahead_by": 1, "behind_by": 0},
+            ("GET", f"/contents/{PATH}?ref={AUTO}"): contents(CONTENT),
+            ("GET", f"/contents/clusters/k8s-prod/old.yaml?ref={AUTO}"): None,
+            ("GET", f"/pulls?head=owner:{AUTO}&state=open"): [
+                {**enabled, "title": headline_auto(), "body": pr.unlink(pr.pr_body("## Body\n", "https://run/1", AUTO))}],
+        })
+        code, out = run(fake, lane="auto")
+        self.assertEqual(out[0], "k8s-prod / auto: unchanged #7 https://x/pull/7")
+        self.assertEqual(out[1], "k8s-prod / auto: auto-merge held #7: 1 open item(s) carry the block label")
+        self.assertEqual(fake.merges(), [("disablePullRequestAutoMerge", {"pullRequestId": NODE})])
+
+    def clean_fake(self, **kw):
+        fake = Fake({("PUT", "/pulls/7/merge"): {"merged": True},
+                     ("POST", "/pulls"): {"number": 7, "html_url": "https://x/pull/7", "node_id": NODE,
+                                          "head": {"sha": BRANCH_SHA}}})
+        fake.enable_error = "Pull request Pull request is in clean status"
+        return fake
+
+    def test_clean_status_merges_directly_with_sha(self):
+        fake = self.clean_fake()
+        code, out = run(fake, lane="auto")
+        self.assertEqual(code, 0)
+        self.assertEqual(out[-1], "k8s-prod / auto: merged #7 (checks already green)")
+        self.assertEqual(fake.seen("PUT", "/pulls/7/merge")[0][2], {"merge_method": "merge", "sha": BRANCH_SHA})
+
+    def test_direct_merge_refused_is_failure(self):
+        for status in (405, 409):
+            fake = self.clean_fake()
+            fake.routes.pop(("PUT", "/pulls/7/merge"))
+            real = fake.__call__
+
+            def refuse(method, url, body=None, real=real, status=status, fake=fake):
+                if method == "PUT":
+                    fake.calls.append((method, "/pulls/7/merge", body))
+                    raise pr.HttpError(method, url, status, "Head branch was modified")
+                return real(method, url, body)
+
+            code, out = run(refuse, lane="auto")
+            self.assertEqual(code, 1, status)
+            self.assertIn(f"HTTP {status}", out[-1])
+
+    def test_unrelated_graphql_error_is_failure(self):
+        fake = self.clean_fake()
+        fake.enable_error = "Resource not accessible by integration"
+        code, out = run(fake, lane="auto")
+        self.assertEqual(code, 1)
+        self.assertIn("Resource not accessible", out[-1])
+        self.assertEqual(fake.seen("PUT", "/pulls/7/merge"), [])
+
+    def test_gap_too_short_holds(self):
+        fake = Fake()
+        code, out = run(fake, lane="auto", round_changed=lambda c: NOW - datetime.timedelta(hours=5))
+        self.assertEqual(out[-1], "k8s-prod / auto: auto-merge held #7: the round file changed 5.0h ago, minimum 24h")
+        self.assertEqual(fake.merges(), [])
+
+    def test_no_round_history_holds(self):
+        fake = Fake()
+        code, out = run(fake, lane="auto", round_changed=lambda c: None)
+        self.assertIn("held #7: the round file has no history", out[-1])
+        self.assertEqual(fake.merges(), [])
+
+    def test_unattended_off_holds(self):
+        fake = Fake()
+        code, out = run(fake, lane="auto", unattended=False)
+        self.assertEqual(out[-1], "k8s-prod / auto: auto-merge held #7: unattended is off in the policy")
+        self.assertEqual(fake.merges(), [])
+        self.assertEqual(fake.seen("GET", self.BLOCKERS[1]), [])
+
+    def test_review_lane_never_enables(self):
+        fake = Fake()
+        code, out = run(fake, lane="review")
+        self.assertEqual(out, ["k8s-prod / review: opened #7 https://x/pull/7"])
+        self.assertEqual(fake.merges(), [])
+        self.assertEqual(fake.seen("GET", self.BLOCKERS[1]), [])
+
+    def test_both_lanes_only_auto_enabled(self):
+        fake = Fake()
+        code, out = run(fake, lane="both")
+        self.assertEqual([o for o in out if "auto-merge" in o], ["k8s-prod / auto: auto-merge enabled #7"])
+        self.assertEqual(len(fake.merges()), 1)
+
+
+def headline_auto():
+    return pr.headline("k8s-prod", "auto", TARGET)
 
     def test_non_update_skipped(self):
         fake = Fake()
