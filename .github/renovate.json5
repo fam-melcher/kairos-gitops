@@ -56,6 +56,13 @@
     },
     {
       customType: "regex",
+      managerFilePatterns: ["/^clusters/[^/]+/apps/ceph-csi-operator/version-patch\\.yaml$/"],
+      matchStrings: ["targetRevision: \"?(?<currentValue>v?\\d[^\"\\s]*)\"?"],
+      depNameTemplate: "ceph/ceph-csi-operator",
+      datasourceTemplate: "github-tags",
+    },
+    {
+      customType: "regex",
       managerFilePatterns: ["/^clusters/[^/]+/apps/keycloak-operator/version-patch\\.yaml$/"],
       matchStrings: ["targetRevision: \"?(?<currentValue>v?\\d[^\"\\s]*)\"?"],
       depNameTemplate: "keycloak/keycloak-k8s-resources",
@@ -189,6 +196,8 @@
         "quay.io/kairos/operator",
         "quay.io/kairos/operator-node-labeler",
         "ceph-csi-rbd",
+        // The operator manages the storage driver (ADR 0020).
+        "ceph/ceph-csi-operator",
       ],
       automerge: false,
     },

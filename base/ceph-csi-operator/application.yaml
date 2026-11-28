@@ -1,0 +1,36 @@
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: ceph-csi-operator
+  namespace: argocd
+  finalizers:
+    - resources-finalizer.argocd.argoproj.io
+spec:
+  # Own project: installs cluster-scoped RBAC and CRDs it did not author
+  # (ADR 0013, ADR 0020).
+  project: ceph-csi-operator
+  source:
+    repoURL: https://github.com/ceph/ceph-csi-operator
+    path: deploy/all-in-one
+    directory:
+      # The sibling install-openshift.yaml needs a SecurityContextConstraints
+      # CRD that k3s lacks.
+      include: install.yaml
+    # targetRevision intentionally absent — supplied per cluster by
+    # clusters/<name>/apps/ceph-csi-operator/version-patch.yaml.
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: ceph-csi-operator-system
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      # install.yaml is 17.6k lines, mostly CRDs (ADR 0003, ADR 0012).
+      - ServerSideApply=true
+      # CreateNamespace=true is NOT set — install.yaml ships
+      # Namespace/ceph-csi-operator-system itself.
+      # Idle on purpose: no Driver, OperatorConfig, CephConnection or
+      # ClientProfile yet (ADR 0020 steps 2-3). The imageSet pin to cephcsi
+      # 3.18.2 comes in step 3; the operator's default is 3.18.1 and must not
+      # be a downgrade.
