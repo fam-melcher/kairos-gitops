@@ -29,11 +29,22 @@ itself, at shutdown, while the network is still up.
 
 `rbd-clean-shutdown.service` is `Type=oneshot`, `RemainAfterExit=yes`,
 `ExecStart=/bin/true`, with `ExecStop=/etc/rbd-clean-shutdown.sh`,
-`After=network-online.target`, `Wants=network-online.target`,
-`Before=k3s.service k3s-agent.service` and `TimeoutStopSec=90`. The unit exists
-for its stop: systemd stops units in the reverse of start order, so the
-script runs after k3s has stopped and before the network is torn down. Both
-k3s unit names are listed; the one not present on a node is ignored.
+`After=network-online.target network.target`, `Wants=network-online.target`,
+`Before=k3s.service k3s-agent.service kubepods.slice` and `TimeoutStopSec=90`.
+The unit exists for its stop: systemd stops units in the reverse of start
+order, so the script runs after k3s and the pods have stopped and before the
+network is torn down. Both k3s unit names are listed; the one not present on a
+node is ignored.
+
+`kubepods.slice` matters because `k3s.service` has `KillMode=process`: stopping
+it does not stop the containers. The kubelet uses the systemd cgroup driver, so
+each pod runs as a systemd scope (`cri-containerd-*.scope`) under
+`kubepods.slice`, and the containers stop only when systemd stops that slice,
+which waits for its child scopes. Ordering this unit before the slice means its
+stop runs once no container holds the RBD mount, so a plain `umount` works. The
+kubelet creates the slice at runtime; systemd applies a `Before=` on a unit
+that is loaded after the one declaring it. `systemd-networkd-wait-online` is
+enabled on the nodes, so `network-online.target` is meaningful.
 
 The script, POSIX sh, reading only `/proc/self/mountinfo`:
 

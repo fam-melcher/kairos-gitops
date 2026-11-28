@@ -110,16 +110,21 @@ spec:
                 group: 0
                 content: |
                   # A stop runs in the reverse of start order. Ordered After the
-                  # network and Before k3s, its ExecStop runs after k3s has
-                  # stopped and before the network is torn down: the RBD
-                  # filesystems are unmounted while Ceph is still reachable.
+                  # network and Before k3s and kubepods.slice, its ExecStop runs
+                  # after k3s and every pod scope have stopped (k3s uses
+                  # KillMode=process; the kubelet's systemd cgroup driver puts
+                  # pods in scopes under kubepods.slice, so stopping the slice
+                  # is what stops the containers) and before the network is
+                  # torn down: a plain umount works while Ceph is reachable.
+                  # The kubelet creates the slice at runtime; systemd applies
+                  # the ordering to a unit loaded after this one.
                   # ExecStart is a no-op; the unit exists only for its stop.
                   # Both k3s unit names: the one that is absent is ignored.
                   [Unit]
                   Description=Unmount and unmap Ceph RBD volumes before the network goes down
-                  After=network-online.target
+                  After=network-online.target network.target
                   Wants=network-online.target
-                  Before=k3s.service k3s-agent.service
+                  Before=k3s.service k3s-agent.service kubepods.slice
 
                   [Service]
                   Type=oneshot
