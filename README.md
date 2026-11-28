@@ -74,8 +74,9 @@ by `kubernetes.io/hostname` or take the cluster one node at a time
 from the merge base, not from the pull request they are checking.
 
 An OS upgrade is one reviewed `NodeOpUpgrade` under
-`clusters/<cluster>/upgrades/`, carrying the target version in its name,
-removed again when the round is done — see
+`clusters/<cluster>/upgrades/`, carrying the target version in its name. The
+round stays listed and the next round replaces it (ADR 0018);
+`.github/scripts/kairos_upgrade_plan.py` proposes rounds — see
 [`docs/runbooks/node-upgrade.md`](docs/runbooks/node-upgrade.md).
 
 See [`docs/adr/`](docs/adr/) for the reasoning behind this shape.
