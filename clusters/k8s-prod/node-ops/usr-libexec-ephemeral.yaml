@@ -9,7 +9,8 @@ spec:
   nodeSelector:
     matchLabels:
       kairos.io/managed: "true"
-  image: busybox:latest
+  # Pinned by digest: it runs as root with the host's /oem mounted.
+  image: busybox:1.37.0@sha256:a7dbc319b1438115a207e11930dc4bb3e643dcb3ec0bdd694bb36cd8fad289ec
   # An existing file with other content is an operator's own custom mounts;
   # this NodeOp fails the node rather than overwrite it.
   preflight:
