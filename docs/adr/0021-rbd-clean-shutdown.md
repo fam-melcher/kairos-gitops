@@ -83,6 +83,34 @@ the selector must be a `NodeOp` with `spec.preflight` (present), and
 `matchExpressions` and no `force`. At most one node is cordoned, drained and
 rebooted at a time, and a node already at v1 is skipped.
 
+## Validation (2026-11-28)
+
+The cause is confirmed in kairos-operator v0.4.0's source: `drainNode`
+(`internal/controller/nodeop_controller.go`) posts an eviction for each Pod
+and returns at once, skipping Pods already terminating. Unlike `kubectl
+drain`, it never waits for an evicted Pod to be gone. A CNPG instance takes
+up to `smartShutdownTimeout` (180 s) to stop while clients are connected, so
+the reboot starts while PostgreSQL is still running on its RBD volume.
+
+Reproduced with a temporary hostname-bound no-op `NodeOp` with
+`rebootOnSuccess`, on the node holding the Keycloak database while Keycloak
+ran on another node:
+
+- At the reboot, the database Pod was still `Running` with a deletion
+  timestamp, and `rbd0` was mapped. This is the same state that took about
+  8.5 minutes in three earlier rounds.
+- With this unit active, the previous boot's journal shows `umount ...
+  rbd.csi.ceph.com/...`, `unmap rbd0 ok in 0s`, `done in 0s`, all at the
+  moment of shutdown.
+- Shutdown to the next kernel took 22 s, 17.5 s of it firmware.
+- PostgreSQL restarted with `database system was shut down at ...`, a
+  clean stop with no crash recovery: systemd stopped the Pod scopes before
+  the unit ran.
+
+Two control runs showed that a reboot with no RBD device still mapped is
+fast with or without the unit. One was a run where the database had no
+clients, and one a manual drain that waited for the Pod to go.
+
 ## Consequences
 
 - One more reboot per node, one node at a time, to activate the unit.
