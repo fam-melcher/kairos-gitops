@@ -5,6 +5,10 @@ metadata:
   namespace: keycloak
 spec:
   instances: 1
+  # With one instance the primary PDB can only block node drains, which stalls
+  # every OS upgrade round. Without it a drain moves the instance to another
+  # node on the same RBD volume, a short outage. Revisit with more instances.
+  enablePDB: false
   storage:
     # CNPG's Cluster schema has no top-level spec.storageClass — it belongs
     # in the StorageConfiguration block. A prior placeholder value at the
