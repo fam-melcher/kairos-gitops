@@ -6,4 +6,4 @@ metadata:
 spec:
   source:
     # Chart version tracks appVersion 1:1.
-    targetRevision: "3.17.0"
+    targetRevision: "3.18.2"
