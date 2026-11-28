@@ -19,11 +19,13 @@ import base64
 import json
 import os
 import re
+import secrets
 import shutil
 import subprocess
 import sys
 import tempfile
 import urllib.error
+import urllib.parse
 import urllib.request
 
 import kairos_upgrade as ku
@@ -77,14 +79,95 @@ _REF = re.compile(r"(?<![\w/&\u200b])((?:[\w.-]+/[\w.-]+)?#)(\d+)")
 _MENTION = re.compile(r"(?<![^\s(\[{*_\"'>,;])@(?=[A-Za-z0-9])")
 
 
-def unlink(text):
-    """Stop GitHub from cross-referencing or notifying from upstream text.
+# Fenced code blocks and inline code spans are left exactly as they are.
+_CODE = re.compile(
+    r"^[ ]{0,3}(?P<fence>`{3,}|~{3,})[^\n]*\n.*?(?:^[ ]{0,3}(?P=fence)[`~]*[ ]*$|\Z)"
+    r"|(?<!`)(?P<tick>`+)(?!`)[^\n]+?(?<!`)(?P=tick)(?!`)",
+    re.S | re.M,
+)
+_GH = "https://github.com/"
+_REDIRECT = "https://redirect.github.com/"
+_URLS = re.compile(
+    # [text](https://github.com/... "title"): rewrite only the host of the target
+    r"(?P<link>\[[^\]\n]*\]\((?P<target>[^)\s]*)(?:\s+\"[^\"\n]*\")?\))"
+    # <https://github.com/...>
+    r"|(?P<auto><https://github\.com/[^>\s]*>)"
+    # [ref]: https://github.com/...
+    r"|(?P<refdef>^[ ]{0,3}\[[^\]\n]+\]:[ ]*https://github\.com/\S*)"
+    # a bare URL, not part of a longer URL, attribute or e-mail
+    r"|(?<![\w/@.=#\"'-])(?P<bare>https://github\.com/[^\s<>\[\]`\"]+)",
+    re.M,
+)
+_ISSUE = re.compile(r"https://github\.com/([\w.-]+)/([\w.-]+)/(issues|pull)/(\d+)(?:[#?].*)?")
+_RELEASE = re.compile(r"https://github\.com/([\w.-]+)/([\w.-]+)/releases/tag/([^#?]+)")
+_RUN = re.compile(r"https://github\.com/[\w.-]+/[\w.-]+/actions/runs/(\d+)(?:[#?].*)?")
 
-    Same as Renovate: github.com links go through redirect.github.com, issue
-    and PR references and @mentions get a zero-width space. Idempotent."""
-    text = text.replace("https://github.com/", "https://redirect.github.com/")
+
+def _redirect(url):
+    return _REDIRECT + url[len(_GH):] if url.startswith(_GH) else url
+
+
+def _split_trailing(url):
+    """Split trailing punctuation that is not part of the URL."""
+    tail = ""
+    while url and (url[-1] in ".,;:" or (url[-1] == ")" and url.count(")") > url.count("("))):
+        tail = url[-1] + tail
+        url = url[:-1]
+    return url, tail
+
+
+def _bare_link(url):
+    """A bare github.com URL as a Markdown link to redirect.github.com."""
+    m = _ISSUE.fullmatch(url)
+    if m:
+        owner, repo, kind, num = m.groups()
+        return f"[{owner}/{repo}#{ZWSP}{num}]({_REDIRECT}{owner}/{repo}/{kind}/{num})"
+    m = _RELEASE.fullmatch(url)
+    if m:
+        owner, repo, tag = m.groups()
+        return f"[{owner}/{repo} {urllib.parse.unquote(tag)}]({_redirect(url)})"
+    m = _RUN.fullmatch(url)
+    if m:
+        return f"[workflow run {m.group(1)}]({_redirect(url)})"
+    return f"[{url[len(_GH):]}]({_redirect(url)})"
+
+
+def _rewrite_urls(m):
+    if m.group("link"):
+        return m.group(0).replace(m.group("target"), _redirect(m.group("target")), 1)
+    if m.group("auto") or m.group("refdef"):
+        return _redirect_all(m.group(0))
+    url, tail = _split_trailing(m.group("bare"))
+    return _bare_link(url) + tail
+
+
+def _redirect_all(text):
+    return text.replace(_GH, _REDIRECT)
+
+
+def _escape(text):
     text = _REF.sub(lambda m: m.group(1) + ZWSP + m.group(2), text)
     return _MENTION.sub("@" + ZWSP, text)
+
+
+def unlink(text, markdown=True):
+    """Stop GitHub from cross-referencing or notifying from upstream text.
+
+    Same idea as Renovate: github.com links go through redirect.github.com, issue
+    and PR references and @mentions get a zero-width space. With markdown=True
+    (PR bodies) bare URLs become [short label](redirect url); with markdown=False
+    (commit messages) only the host changes. Code is untouched. Idempotent."""
+    out, last = [], 0
+    for m in list(_CODE.finditer(text)) + [None]:
+        end = m.start() if m else len(text)
+        part = text[last:end]
+        if markdown:
+            part = _URLS.sub(_rewrite_urls, part)
+        out.append(_escape(_redirect_all(part)))
+        if m:
+            out.append(m.group(0))
+            last = m.end()
+    return "".join(out)
 
 
 def commit_body(reasons):
@@ -205,7 +288,7 @@ def generate_change(root, base, cluster, lane, tmp):
 
 
 class Proposer:
-    def __init__(self, request, repo, base, run_url, assignee="", generate=None, log=print):
+    def __init__(self, request, repo, base, run_url, assignee="", generate=None, log=print, suffix=None):
         self.request = request
         self.repo = repo
         self.base = base
@@ -213,6 +296,7 @@ class Proposer:
         self.assignee = assignee
         self.generate = generate
         self.log = log
+        self.suffix = suffix or (lambda: os.environ.get("GITHUB_RUN_ID", "") + secrets.token_hex(3))
 
     def api(self, method, path, body=None):
         return self.request(method, f"{API}/repos/{self.repo}{path}", body)
@@ -241,17 +325,38 @@ class Proposer:
                 return False
         return True
 
-    def point_branch(self, branch, base_sha, changes):
-        """Make branch point at base_sha. Returns False if it already holds the change."""
+    def branch_state(self, base_sha, branch, changes):
+        """Returns (current sha or None, whether it already holds exactly the change)."""
         existing = self.get_or_none(f"/git/ref/heads/{branch}")
         if existing is None:
-            self.api("POST", "/git/refs", {"ref": f"refs/heads/{branch}", "sha": base_sha})
-            return True
-        branch_sha = existing["object"]["sha"]
-        if self.branch_matches(base_sha, branch, branch_sha, changes):
-            return False
-        self.api("PATCH", f"/git/refs/heads/{branch}", {"sha": base_sha, "force": True})
-        return True
+            return None, False
+        sha = existing["object"]["sha"]
+        return sha, self.branch_matches(base_sha, branch, sha, changes)
+
+    def write_branch(self, cluster, lane, branch, exists, base_sha, title, body, changes):
+        """Put one new signed commit on the PR branch and return its oid.
+
+        The PR branch must only ever move from one real commit to another. If it
+        were reset to base_sha first, the open PR would have 0 commits and GitHub
+        would close it for good. So the commit is built on a temporary branch and
+        the PR branch is then moved onto it in a single ref update."""
+        tmp_branch = f"kairos-upgrade/tmp/{cluster}/{lane}-{self.suffix()}"
+        created = False
+        try:
+            self.api("POST", "/git/refs", {"ref": f"refs/heads/{tmp_branch}", "sha": base_sha})
+            created = True
+            oid = self.commit(tmp_branch, base_sha, title, body, changes)
+            if exists:
+                self.api("PATCH", f"/git/refs/heads/{branch}", {"sha": oid, "force": True})
+            else:
+                self.api("POST", "/git/refs", {"ref": f"refs/heads/{branch}", "sha": oid})
+            return oid
+        finally:
+            if created:
+                try:
+                    self.api("DELETE", f"/git/refs/heads/{tmp_branch}")
+                except HttpError as err:
+                    self.log(f"warning: could not delete {tmp_branch}: {err}")
 
     def commit(self, branch, base_sha, title, body, changes):
         fc = {}
@@ -274,11 +379,19 @@ class Proposer:
         if result.get("errors"):
             msgs = "; ".join(e.get("message", "?") for e in result["errors"])
             raise HttpError("POST", GRAPHQL, 200, f"createCommitOnBranch: {msgs}")
+        return result["data"]["createCommitOnBranch"]["commit"]["oid"]
 
     def find_pr(self, branch):
+        """Returns (pr, state): the open PR, else the newest closed unmerged one."""
         owner = self.repo.split("/")[0]
         found = self.api("GET", f"/pulls?head={owner}:{branch}&state=open")
-        return found[0] if found else None
+        if found:
+            return found[0], "open"
+        closed = self.api("GET", f"/pulls?head={owner}:{branch}&state=closed") or []
+        closed = [p for p in closed if not p.get("merged_at")]
+        if closed:
+            return max(closed, key=lambda p: p["number"]), "closed"
+        return None, None
 
     def ensure_label(self, name):
         if self.get_or_none(f"/labels/{name}") is None:
@@ -295,17 +408,29 @@ class Proposer:
         base_sha = self.api("GET", f"/git/ref/heads/{self.base}")["object"]["sha"]
         body = unlink(pr_body(notes, self.run_url, branch))
 
-        changed = self.point_branch(branch, base_sha, changes)
-        pr = self.find_pr(branch)
-        if not changed and pr:
+        tip, matches = self.branch_state(base_sha, branch, changes)
+        changed = not matches
+        if changed:
+            tip = self.write_branch(cluster, lane, branch, tip is not None, base_sha, title,
+                                    unlink(commit_body(info.get("reasons")), markdown=False), changes)
+        pr, state = self.find_pr(branch)
+        if state == "closed":
+            # Reopen a closed, unmerged PR only if this run wrote a new commit, or
+            # the branch is not what the PR last had as head (so a human who closed
+            # it while the identical change was on the branch is not overruled).
+            # A merged PR is never reopened and a new one is opened instead.
+            if not changed and (pr.get("head") or {}).get("sha") == tip:
+                return "left closed", pr["number"], pr["html_url"], ""
+            self.api("PATCH", f"/pulls/{pr['number']}", {"state": "open"})
+            self.api("PATCH", f"/pulls/{pr['number']}", {"title": title, "body": body})
+            verb = "reopened"
+        elif pr and not changed:
             # The branch is right; the title or body may still be stale.
             if same_text(pr.get("title"), title) and same_text(pr.get("body"), body):
                 return "unchanged", pr["number"], pr["html_url"], ""
             self.api("PATCH", f"/pulls/{pr['number']}", {"title": title, "body": body})
             return "updated", pr["number"], pr["html_url"], " (body)"
-        if changed:
-            self.commit(branch, base_sha, title, unlink(commit_body(info.get("reasons"))), changes)
-        if pr:
+        elif pr:
             pr = self.api("PATCH", f"/pulls/{pr['number']}", {"title": title, "body": body})
             verb = "updated"
         else:
