@@ -6,4 +6,4 @@ metadata:
 spec:
   source:
     # Pinned stable release, not nightly.
-    targetRevision: "26.8.1"
+    targetRevision: "26.8.2"
