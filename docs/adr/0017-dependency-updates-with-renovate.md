@@ -43,11 +43,16 @@ Renovate, configured in `.github/renovate.json5`.
 - **Patches labelled `patch`; minor and major labelled `manual-review`,**
   assigned to the owner and opened weekly. The Dependency Dashboard issue lists
   everything detected, pending and held back.
-- **No automerge yet.** `main` requires no status checks, so an automerged PR
-  would not wait for `render` or `nodeop-guard`. Once both are required checks,
-  patch automerge is one line. Argo CD (it upgrades itself, ADR 0003/0004),
-  cert-manager, the Keycloak operator and the CNPG operator stay manual
-  regardless: each ships CRDs or controls the cluster's own reconciliation.
+- **Patches and digests automerge; nothing else does.** Patch updates and
+  the digest pins of the GitHub Actions merge through GitHub's native
+  auto-merge once the required checks, `kustomize-build` and `nodeop-guard`,
+  pass. Minor and major updates stay manual, as does a major runner image.
+  Argo CD (it upgrades itself, ADR 0003/0004), cert-manager, the Keycloak
+  operator, the CNPG operator, kairos-operator (it reboots nodes) and
+  ceph-csi-rbd (the storage driver) stay manual whatever the update type:
+  each ships CRDs, controls the cluster's own reconciliation or carries data. Renovate requests
+  no reviews, only assigns the owner, since `main` needs no approvals. There
+  is no hourly cap on new PRs, and schedules run in Europe/Berlin time.
 
 ## Open
 
