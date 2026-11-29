@@ -9,17 +9,18 @@
 # (see kairos_upgrade_pr.py) and held otherwise. Review pull requests are never
 # auto-merged.
 name: kairos-upgrade
-# Says what started the run and with which options. Whether a scheduled run is
-# real comes from the policy file, which run-name cannot read.
+# Names the run after its trigger, plus the lane and cluster only when one was
+# selected. Whether a scheduled run is real comes from the policy file, which
+# run-name cannot read, so only dispatched dry runs carry the prefix.
 run-name: >-
-  ${{ github.event_name == 'workflow_dispatch'
-    && format('manual · {0} lane{1} · {2} · {3}',
-      inputs.lane, inputs.lane == 'both' && 's' || '',
-      inputs.cluster || 'all clusters',
-      inputs.dry_run && 'dry run' || 'real run')
-    || format('schedule {0} · {1}',
-      github.event.schedule,
-      github.event.schedule == '23 5 * * 1' && 'both lanes' || 'auto lane') }}
+  ${{ format('{0}: {1}{2}{3}{4}',
+    github.workflow,
+    inputs.dry_run && '[DRY RUN] ' || '',
+    github.event_name == 'workflow_dispatch' && 'manual' || 'scheduled',
+    (github.event_name == 'workflow_dispatch' && inputs.lane != 'both') && format(' | {0}', inputs.lane)
+      || (github.event_name == 'schedule' && github.event.schedule != '23 5 * * 1') && ' | auto'
+      || '',
+    inputs.cluster && format(' | {0}', inputs.cluster) || '') }}
 
 on:
   schedule:
