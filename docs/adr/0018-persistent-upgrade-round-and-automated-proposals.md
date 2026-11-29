@@ -81,6 +81,10 @@ The policy file sets, per cluster, `enabled`, `k3s_minor` (`hold`, `next` or
   minor.
 - A release must be at least `min_release_age_days` old, measured by the Quay
   push date of the image.
+- A cluster whose planning fails is reported in the job summary and fails the
+  run, but does not stop the pull requests for the other clusters.
+- `k8s-dev` currently carries a placeholder round, because no dev cluster
+  exists. It gives the dev review lane and the prod soak gate state to work from.
 
 ### Automation comes in phases
 
