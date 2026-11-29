@@ -249,7 +249,7 @@ def hold_reason(unattended, age_hours, min_gap_hours, blockers):
 def wanted(plan, lane):
     """Yield (cluster, lane, info) for every enabled update in the selected lanes."""
     for entry in plan.get("clusters", []):
-        if entry.get("enabled") is False or "lanes" not in entry:
+        if entry.get("enabled") is False or "error" in entry or "lanes" not in entry:
             continue
         for ln in selected_lanes(lane):
             info = entry["lanes"].get(ln)
@@ -544,6 +544,9 @@ class Proposer:
 
     def run(self, plan, lane):
         failures = 0
+        errored = [e.get("cluster", "?") for e in plan.get("clusters", []) if "error" in e]
+        if errored:
+            self.log(f"skipped {len(errored)} cluster(s) whose planning failed: {', '.join(errored)}")
         for cluster, ln, info in wanted(plan, lane):
             try:
                 verb, pr, note = self.propose(cluster, ln, info)

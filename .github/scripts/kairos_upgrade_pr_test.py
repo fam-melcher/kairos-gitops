@@ -461,6 +461,16 @@ class ProposeTest(unittest.TestCase):
         self.assertEqual(fake.seen("POST", "/issues/7/labels")[0][2], {"labels": ["auto-patch", "k8s-prod"]})
         self.assertEqual(fake.seen("POST", "/issues/7/assignees"), [])
 
+    def test_errored_cluster_is_skipped_and_others_proceed(self):
+        mixed = plan()
+        mixed["clusters"].insert(0, {"cluster": "k8s-dev", "error": "no round found", "exit_code": 3})
+        fake = Fake()
+        code, out = run(fake, lane="review", plan_=mixed)
+        self.assertEqual(code, 0)
+        self.assertEqual(out[0], "skipped 1 cluster(s) whose planning failed: k8s-dev")
+        self.assertIn("k8s-prod / review: opened #7 https://x/pull/7", out)
+        self.assertTrue(all("k8s-dev" not in o for o in out[1:]))
+
     def test_lane_filtering_and_disabled(self):
         fake = Fake()
         run(fake, lane="auto")
