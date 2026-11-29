@@ -18,6 +18,8 @@ on:
     # Daily fallback for a dropped run; the planner gives the same answer and
     # the auto-merge gates still allow one round per min_round_gap_hours.
     - cron: "3 9 * * *"
+    # Temporary probe to confirm schedules fire; removed after the first run.
+    - cron: "57 9 * * *"
     # Monday: both lanes.
     - cron: "23 5 * * 1"
   workflow_dispatch:
