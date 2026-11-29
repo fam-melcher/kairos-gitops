@@ -155,6 +155,14 @@ jobs:
           code=0
           python3 .github/scripts/kairos_upgrade_plan.py "${args[@]}" > plan.json || code=$?
           echo "exit_code=${code}" >> "$GITHUB_OUTPUT"
+          # A plan with per-cluster errors exits non-zero but is usable: the
+          # healthy clusters still get their pull requests. Empty or malformed
+          # output (a policy or global failure) is not.
+          if python3 -c 'import json; assert isinstance(json.load(open("plan.json"))["clusters"], list)' 2>/dev/null; then
+            echo "has_plan=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "has_plan=false" >> "$GITHUB_OUTPUT"
+          fi
 
       - name: Preview and summarise
         env:
@@ -167,7 +175,7 @@ jobs:
       # Runs after the summary, so a failure here cannot hide it.
       - name: Open or update pull requests
         id: open-prs
-        if: env.DRY_RUN != 'true' && steps.plan.outputs.exit_code == '0'
+        if: env.DRY_RUN != 'true' && steps.plan.outputs.has_plan == 'true'
         env:
           GH_TOKEN: ${{ steps.app-token-rw.outputs.token }}
         run: |
