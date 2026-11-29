@@ -13,12 +13,11 @@ name: kairos-upgrade
 # real comes from the policy file, which run-name cannot read.
 run-name: >-
   ${{ github.event_name == 'workflow_dispatch'
-    && format('manual · {0} lane{1} · {2} · {3}',
+    && format('{0}manual · {1} lane{2} · {3}',
+      inputs.dry_run && '[DRY RUN] ' || '',
       inputs.lane, inputs.lane == 'both' && 's' || '',
-      inputs.cluster || 'all clusters',
-      inputs.dry_run && 'dry run' || 'real run')
-    || format('schedule {0} · {1}',
-      github.event.schedule,
+      inputs.cluster || 'all clusters')
+    || format('schedule · {0}',
       github.event.schedule == '23 5 * * 1' && 'both lanes' || 'auto lane') }}
 
 on:
