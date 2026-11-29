@@ -12,10 +12,14 @@ name: kairos-upgrade
 
 on:
   schedule:
+    # Off the full hour, where GitHub delays or drops scheduled runs under load.
     # Daily: the auto lane only, the "security" check.
-    - cron: "0 4 * * *"
+    - cron: "23 4 * * *"
+    # Daily fallback for a dropped run; the planner gives the same answer and
+    # the auto-merge gates still allow one round per min_round_gap_hours.
+    - cron: "3 9 * * *"
     # Monday: both lanes.
-    - cron: "0 5 * * 1"
+    - cron: "23 5 * * 1"
   workflow_dispatch:
     inputs:
       lane:
@@ -46,7 +50,7 @@ jobs:
     runs-on: ubuntu-26.04
     timeout-minutes: 15
     env:
-      LANE: ${{ github.event_name == 'workflow_dispatch' && inputs.lane || (github.event.schedule == '0 4 * * *' && 'auto' || 'both') }}
+      LANE: ${{ github.event_name == 'workflow_dispatch' && inputs.lane || (github.event.schedule == '23 5 * * 1' && 'both' || 'auto') }}
       CLUSTER: ${{ inputs.cluster }}
       # DRY_RUN, UNATTENDED, MIN_ROUND_GAP_HOURS and BLOCK_LABEL come from the
       # "Read the policy" step through GITHUB_ENV: dry unless the policy is
