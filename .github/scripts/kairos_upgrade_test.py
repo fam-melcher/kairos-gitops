@@ -9,6 +9,7 @@ would count as a node operation.
 """
 
 import dataclasses
+import http.client
 import io
 import os
 import re
@@ -360,6 +361,37 @@ class QuayVerification(unittest.TestCase):
 
 
 class FetchJson(unittest.TestCase):
+    def setUp(self):
+        patcher = mock.patch("time.sleep")
+        self.sleep = patcher.start()
+        self.addCleanup(patcher.stop)
+
+    def test_cut_off_body_is_retried(self):
+        good = mock.MagicMock()
+        good.__enter__.return_value.read.return_value = b"[1]"
+        bad = mock.MagicMock()
+        bad.__enter__.return_value.read.side_effect = http.client.IncompleteRead(b"", 26236035)
+        with mock.patch("urllib.request.urlopen", side_effect=[bad, good]) as urlopen:
+            self.assertEqual(ku.fetch_json("https://quay.io/x"), [1])
+        self.assertEqual(urlopen.call_count, 2)
+        self.sleep.assert_called_once_with(ku.RETRY_DELAYS[0])
+
+    def test_cut_off_body_gives_up_as_api_error(self):
+        bad = mock.MagicMock()
+        bad.__enter__.return_value.read.side_effect = http.client.IncompleteRead(b"", 10)
+        with mock.patch("urllib.request.urlopen", return_value=bad) as urlopen:
+            with self.assertRaisesRegex(ku.ApiError, "IncompleteRead"):
+                ku.fetch_json("https://quay.io/x")
+        self.assertEqual(urlopen.call_count, len(ku.RETRY_DELAYS) + 1)
+
+    def test_client_error_is_not_retried(self):
+        error = urllib.error.HTTPError("https://quay.io/x", 404, "Not Found", {}, None)
+        with mock.patch("urllib.request.urlopen", side_effect=error) as urlopen:
+            with self.assertRaises(ku.ApiError):
+                ku.fetch_json("https://quay.io/x")
+        self.assertEqual(urlopen.call_count, 1)
+        self.sleep.assert_not_called()
+
     def test_http_error(self):
         error = urllib.error.HTTPError("https://quay.io/x", 503, "Service Unavailable", {}, None)
         with mock.patch("urllib.request.urlopen", side_effect=error):

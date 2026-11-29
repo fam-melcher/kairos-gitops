@@ -33,11 +33,13 @@ import argparse
 import dataclasses
 import difflib
 import email.utils
+import http.client
 import json
 import os
 import re
 import subprocess
 import sys
+import time
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -48,6 +50,8 @@ GITHUB_API = "https://api.github.com"
 KAIROS_REPO = "kairos-io/kairos"
 QUAY_API = "https://quay.io/api/v1"
 TIMEOUT_SECONDS = 30
+# Waits before the second and third attempt of a transient network failure.
+RETRY_DELAYS = (3, 10)
 PAGE_SIZE = 100
 
 EXIT_REPO = 3
@@ -118,7 +122,22 @@ def dashed(version):
 
 
 def fetch_json(url):
-    """GET a public JSON API. GITHUB_TOKEN is used when set, never required."""
+    """GET a public JSON API. GITHUB_TOKEN is used when set, never required.
+
+    A transient failure (network, a cut-off body, HTTP 5xx) is retried after
+    each of RETRY_DELAYS; anything else, or the last attempt, raises ApiError.
+    """
+    for delay in (*RETRY_DELAYS, None):
+        try:
+            return _fetch_json_once(url)
+        except ApiError as error:
+            if delay is None or (error.status is not None and error.status < 500):
+                raise
+            print(f"warning: {error}; retrying in {delay}s", file=sys.stderr)
+            time.sleep(delay)
+
+
+def _fetch_json_once(url):
     headers = {"Accept": "application/json", "User-Agent": "kairos-gitops/kairos_upgrade"}
     if url.startswith(GITHUB_API):
         headers["Accept"] = "application/vnd.github+json"
@@ -140,6 +159,9 @@ def fetch_json(url):
         raise ApiError(f"{url}: HTTP {error.code} {error.reason}{hint}", status=error.code) from error
     except (urllib.error.URLError, OSError) as error:
         raise ApiError(f"{url}: {getattr(error, 'reason', error)}") from error
+    except http.client.HTTPException as error:
+        # IncompleteRead and friends: the connection dropped mid-body.
+        raise ApiError(f"{url}: {type(error).__name__}: {error}") from error
     try:
         return json.loads(body)
     except ValueError as error:
