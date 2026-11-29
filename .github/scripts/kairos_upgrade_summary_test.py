@@ -92,6 +92,16 @@ class RenderTest(unittest.TestCase):
         self.assertIn("**Preview failed:** boom", md)
         self.assertIn("_No preview was produced._", md)
 
+    def test_mixed_plan_renders_healthy_and_errored(self):
+        mixed = {"clusters": [
+            {"cluster": "k8s-dev", "error": "no round found", "exit_code": 3},
+            PLAN["clusters"][0],
+        ]}
+        md = ks.render(mixed, "review", PREVIEWS, "schedule", exit_code=3)
+        self.assertIn("**Error** (exit code 3): no round found", md)
+        self.assertIn("## k8s-prod", md)
+        self.assertIn("PR BODY review", md)
+
     def test_fence_outgrows_backticks(self):
         md = ks.render(PLAN, "review", {("k8s-prod", "review"): {"body": "```x```", "status": "", "diff": ""}})
         self.assertIn("````markdown", md)
