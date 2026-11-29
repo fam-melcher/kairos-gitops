@@ -4,7 +4,7 @@
   "min_round_gap_hours": 24,
   "block_label": "kairos-upgrade-blocked",
   "clusters": {
-    "k8s-dev": { "enabled": false, "k3s_minor": "next" },
+    "k8s-dev": { "enabled": true, "k3s_minor": "next" },
     "k8s-prod": { "enabled": true, "k3s_minor": "after", "after": "k8s-dev", "soak_days": 3 }
   }
 }
