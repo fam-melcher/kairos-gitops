@@ -442,7 +442,6 @@ class ReadRound(RepoCase):
     def test_reads_the_listed_round(self):
         round_ = ku.read_round(self.upgrades)
         self.assertEqual(round_.name, "hadron-prod-v0-5-1-k3s-v1-35-8")
-        self.assertEqual(round_.stem, "hadron-prod")
         self.assertEqual(round_.image.tag, CURRENT_TAG)
 
     def test_no_round_listed(self):
@@ -471,6 +470,20 @@ class ReadRound(RepoCase):
                 with self.assertRaises(ku.RepoStateError):
                     ku.read_round(self.upgrades)
 
+    def test_reads_a_new_scheme_name(self):
+        name = "hadron-v0-5-1-amd64-kairos-v4-3-0-k3s-v1-35-8-k3s1"
+        self.write(f"{name}.yaml", MANIFEST.replace("hadron-prod-v0-5-1-k3s-v1-35-8", name))
+        self.write("kustomization.yaml", KUSTOMIZATION.replace("hadron-prod-v0-5-1-k3s-v1-35-8", name))
+        round_ = ku.read_round(self.upgrades)
+        self.assertEqual((round_.name, round_.image.round_name), (name, name))
+
+    def test_new_scheme_name_must_match_its_image(self):
+        name = "hadron-v0-5-1-amd64-kairos-v4-3-1-k3s-v1-35-8-k3s1"
+        self.write(f"{name}.yaml", MANIFEST.replace("hadron-prod-v0-5-1-k3s-v1-35-8", name))
+        self.write("kustomization.yaml", KUSTOMIZATION.replace("hadron-prod-v0-5-1-k3s-v1-35-8", name))
+        with self.assertRaisesRegex(ku.RepoStateError, "neither"):
+            ku.read_round(self.upgrades)
+
     def test_file_name_must_match(self):
         os.rename(
             os.path.join(self.upgrades, "hadron-prod-v0-5-1-k3s-v1-35-8.yaml"),
@@ -487,12 +500,14 @@ class Generation(RepoCase):
 
     def test_change_touches_only_name_image_header_and_entry(self):
         change = ku.plan_change(ku.read_round(self.upgrades), self.verified(), "https://example/v4.4.0")
-        self.assertTrue(change.new_path.endswith("hadron-prod-v0-6-3-k3s-v1-36-5.yaml"))
+        self.assertTrue(change.new_path.endswith("hadron-v0-6-3-amd64-kairos-v4-4-0-k3s-v1-36-5-k3s1.yaml"))
 
         body = lambda text: text[text.index("apiVersion:"):]
         expected = body(MANIFEST).replace(
-            "hadron-prod-v0-5-1-k3s-v1-35-8", "hadron-prod-v0-6-3-k3s-v1-36-5"
-        ).replace(CURRENT_TAG, TARGET_TAG)
+            "hadron-prod-v0-5-1-k3s-v1-35-8", "hadron-v0-6-3-amd64-kairos-v4-4-0-k3s-v1-36-5-k3s1"
+        ).replace(CURRENT_TAG, TARGET_TAG).replace(
+            '      kairos.io/managed: "true"\n', '      kairos.io/managed: "true"\n      kubernetes.io/arch: amd64\n'
+        )
         self.assertEqual(body(change.new_manifest), expected)
         self.assertIn(
             "# Upgrade round: Kairos v4.3.0 -> v4.4.0, k3s v1.35.8 -> v1.36.5 (Kubernetes v1.35 -> v1.36).",
@@ -504,7 +519,7 @@ class Generation(RepoCase):
 
         self.assertEqual(
             change.new_kustomization,
-            KUSTOMIZATION.replace("hadron-prod-v0-5-1-k3s-v1-35-8.yaml", "hadron-prod-v0-6-3-k3s-v1-36-5.yaml"),
+            KUSTOMIZATION.replace("hadron-prod-v0-5-1-k3s-v1-35-8.yaml", "hadron-v0-6-3-amd64-kairos-v4-4-0-k3s-v1-36-5-k3s1.yaml"),
         )
 
     def test_unlisted_round_is_added_not_replaced(self):
@@ -516,7 +531,7 @@ class Generation(RepoCase):
         self.assertEqual(change.old_manifest, "")
         self.assertEqual(
             change.new_kustomization,
-            "resources:\n  - namespace.yaml\n  - hadron-prod-v0-6-3-k3s-v1-36-5.yaml\n",
+            "resources:\n  - namespace.yaml\n  - hadron-v0-6-3-amd64-kairos-v4-4-0-k3s-v1-36-5-k3s1.yaml\n",
         )
 
     def test_header_wording(self):
@@ -547,14 +562,57 @@ class Generation(RepoCase):
         with self.assertRaisesRegex(ku.RepoStateError, "not older"):
             ku.plan_change(ku.read_round(self.upgrades), self.verified(older), "u")
 
-    def test_refuses_a_reused_name(self):
-        # A newer Kairos release shipping the same Hadron and k3s versions.
+    def test_kairos_only_bump_gets_a_new_name(self):
+        # Kairos v4.8.0 shipped the same Hadron and k3s as v4.7.0.
         same_versions = "v0.5.1-standard-amd64-generic-v4.3.1-k3s-v1.35.8-k3s1"
-        with self.assertRaisesRegex(ku.RepoStateError, "reuse the name"):
-            ku.plan_change(ku.read_round(self.upgrades), self.verified(same_versions), "u")
+        change = ku.plan_change(ku.read_round(self.upgrades), self.verified(same_versions), "u")
+        self.assertTrue(change.new_path.endswith("hadron-v0-5-1-amd64-kairos-v4-3-1-k3s-v1-35-8-k3s1.yaml"))
+
+    def test_refuses_a_reused_name(self):
+        newer = "v0.5.1-standard-amd64-generic-v4.3.1-k3s-v1.35.8-k3s1"
+        with mock.patch.object(ku.Image, "round_name", ku.read_round(self.upgrades).name):
+            with self.assertRaisesRegex(ku.RepoStateError, "reuse the name"):
+                ku.plan_change(ku.read_round(self.upgrades), self.verified(newer), "u")
+
+    def test_other_flavours_are_refused(self):
+        for label, tag in {
+            "core": "v0.6.3-core-amd64-generic-v4.4.0-k3s-v1.36.5-k3s1",
+            "rpi": "v0.6.3-standard-arm64-rpi4-v4.4.0-k3s-v1.36.5-k3s1",
+        }.items():
+            with self.subTest(label):
+                with self.assertRaisesRegex(ku.RepoStateError, "standard-<arch>-generic images only"):
+                    ku.plan_change(ku.read_round(self.upgrades), self.verified(tag), "u")
+
+    def test_arch_label_is_added_after_the_last_label(self):
+        lines = MANIFEST.splitlines()
+        out = ku.set_arch_selector(lines, "arm64")
+        i = out.index('      kairos.io/managed: "true"')
+        self.assertEqual(out[i + 1], "      kubernetes.io/arch: arm64")
+        self.assertEqual(out[i + 2], "  # One node at a time (ADR 0014).")
+
+    def test_arch_label_is_kept_when_it_matches(self):
+        lines = MANIFEST.replace('"true"\n', '"true"\n      kubernetes.io/arch: amd64\n').splitlines()
+        self.assertEqual(ku.set_arch_selector(lines, "amd64"), lines)
+
+    def test_arch_label_mismatch_is_refused(self):
+        lines = MANIFEST.replace('"true"\n', '"true"\n      kubernetes.io/arch: amd64\n').splitlines()
+        with self.assertRaisesRegex(ku.RepoStateError, "kubernetes.io/arch"):
+            ku.set_arch_selector(lines, "arm64")
+
+    def test_unusual_node_selector_is_refused(self):
+        lines = MANIFEST.replace("    matchLabels:", "    matchExpressions:").splitlines()
+        with self.assertRaisesRegex(ku.RepoStateError, "nodeSelector"):
+            ku.set_arch_selector(lines, "amd64")
+
+    def test_arm64_round(self):
+        tag = TARGET_TAG.replace("amd64", "arm64")
+        change = ku.plan_change(ku.read_round(self.upgrades), self.verified(tag), "u")
+        self.assertTrue(change.new_path.endswith("hadron-v0-6-3-arm64-kairos-v4-4-0-k3s-v1-36-5-k3s1.yaml"))
+        self.assertIn("      kubernetes.io/arch: arm64\n", change.new_manifest)
+
 
     def test_refuses_to_overwrite_an_existing_file(self):
-        self.write("hadron-prod-v0-6-3-k3s-v1-36-5.yaml", "leftover\n")
+        self.write("hadron-v0-6-3-amd64-kairos-v4-4-0-k3s-v1-36-5-k3s1.yaml", "leftover\n")
         with self.assertRaisesRegex(ku.RepoStateError, "already exists"):
             ku.plan_change(ku.read_round(self.upgrades), self.verified(), "u")
 
@@ -574,14 +632,14 @@ class CommandLine(RepoCase):
     def test_apply_steps_one_minor_per_round_then_is_a_no_op(self):
         code, _, _ = self.main("--apply")
         self.assertEqual(code, 0)
-        self.assertEqual(self.files(), ["hadron-prod-v0-6-3-k3s-v1-36-5.yaml", "kustomization.yaml", "namespace.yaml"])
+        self.assertEqual(self.files(), ["hadron-v0-6-3-amd64-kairos-v4-4-0-k3s-v1-36-5-k3s1.yaml", "kustomization.yaml", "namespace.yaml"])
 
         code, out, _ = self.main("--apply")
         self.assertEqual(code, 0)
         self.assertIn("Kubernetes minor upgrade, v1.36 -> v1.37", out)
         self.assertIn("# Kairos v4.4.0 (unchanged), Hadron v0.6.3 (unchanged), k3s v1.36.5 -> v1.37.1", out)
         self.assertIn("# Upgrade round: Kairos v4.4.0 (unchanged), k3s v1.36.5 -> v1.37.1", out)
-        self.assertEqual(self.files(), ["hadron-prod-v0-6-3-k3s-v1-37-1.yaml", "kustomization.yaml", "namespace.yaml"])
+        self.assertEqual(self.files(), ["hadron-v0-6-3-amd64-kairos-v4-4-0-k3s-v1-37-1-k3s1.yaml", "kustomization.yaml", "namespace.yaml"])
         snapshot = {name: self.read(name) for name in self.files()}
 
         code, out, _ = self.main("--apply")
