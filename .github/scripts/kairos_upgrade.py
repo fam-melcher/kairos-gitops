@@ -8,6 +8,11 @@ shows the change that bumps the round to it, with the upstream release notes
 in between (kairos_release_notes.py). Nothing is written without --apply.
 Nothing here commits, pushes or talks to a cluster.
 
+The new round is named after the image, hadron-<hadron>-<arch>-kairos-<kairos>-
+k3s-<k3s>-<build> with dots as dashes (Image.round_name), and its nodeSelector
+is pinned to the image's architecture. Names of the older form
+<stem>-vX-Y-Z-k3s-vX-Y-Z are still read, never written.
+
 Kairos, Hadron and k3s move together because one image carries all three. The
 k3s build is the newest one within one minor of the current: Kubernetes
 supports upgrading a minor at a time only, so a cluster two minors behind
@@ -65,7 +70,8 @@ IMAGE = re.compile(
     rf"(?P<hadron>{VERSION})-(?P<variant>[a-z0-9]+)-(?P<arch>[a-z0-9]+)-(?P<model>[a-z0-9]+)"
     rf"-(?P<kairos>{VERSION})-k3s-(?P<k3s>{VERSION})-(?P<build>k3s\d+)"
 )
-ROUND_NAME = re.compile(
+# Round names before the Kairos version was part of them: <stem>-vX-Y-Z-k3s-vX-Y-Z.
+OLD_ROUND_NAME = re.compile(
     r"(?P<stem>[a-z0-9]+(?:-[a-z0-9]+)*?)-(?P<hadron>v\d+-\d+-\d+)-k3s-(?P<k3s>v\d+-\d+-\d+)"
 )
 
@@ -202,6 +208,19 @@ class Image:
         )
 
     @property
+    def round_name(self):
+        """hadron-<hadron>-<arch>-kairos-<kairos>-k3s-<k3s>-<build>, dots as dashes."""
+        if (self.variant, self.model) != ("standard", "generic"):
+            raise RepoStateError(
+                "the round name scheme covers standard-<arch>-generic images only; "
+                f"{self.reference} is {self.variant}-{self.arch}-{self.model}"
+            )
+        return (
+            f"hadron-{dashed(self.hadron)}-{self.arch}-kairos-{dashed(self.kairos)}"
+            f"-k3s-{dashed(self.k3s)}-{self.build}"
+        )
+
+    @property
     def reference(self):
         return f"{self.registry}/{self.repository}:{self.tag}"
 
@@ -216,7 +235,6 @@ class Round:
     entry: str
     manifest: str
     name: str
-    stem: str
     image: Image
     name_line: int
     image_line: int
@@ -298,13 +316,18 @@ def parse_round(upgrades_dir, kustomization, read_entry, where_kustomization):
             f"{where}: spec.image {reference!r} is not a quay.io "
             "<hadron>-<variant>-<arch>-<model>-<kairos>-k3s-<k3s>-k3sN tag"
         )
-    parsed_name = ROUND_NAME.fullmatch(name)
-    if parsed_name is None:
-        raise RepoStateError(f"{where}: metadata.name {name!r} is not <stem>-vX-Y-Z-k3s-vX-Y-Z")
-    if (parsed_name["hadron"], parsed_name["k3s"]) != (dashed(image.hadron), dashed(image.k3s)):
+    old_name = OLD_ROUND_NAME.fullmatch(name)
+    if old_name is not None:
+        if (old_name["hadron"], old_name["k3s"]) != (dashed(image.hadron), dashed(image.k3s)):
+            raise RepoStateError(
+                f"{where}: metadata.name {name!r} does not carry the versions in spec.image "
+                f"(Hadron {image.hadron}, k3s {image.k3s})"
+            )
+    elif name != image.round_name:
         raise RepoStateError(
-            f"{where}: metadata.name {name!r} does not carry the versions in spec.image "
-            f"(Hadron {image.hadron}, k3s {image.k3s})"
+            f"{where}: metadata.name {name!r} is neither "
+            "hadron-<hadron>-<arch>-kairos-<kairos>-k3s-<k3s>-k3sN matching spec.image "
+            "nor the older <stem>-vX-Y-Z-k3s-vX-Y-Z"
         )
     if os.path.basename(entry) != f"{name}.yaml":
         raise RepoStateError(f"{where}: file name does not match metadata.name {name!r}")
@@ -315,7 +338,6 @@ def parse_round(upgrades_dir, kustomization, read_entry, where_kustomization):
         entry=entry,
         manifest=manifest,
         name=name,
-        stem=parsed_name["stem"],
         image=image,
         name_line=name_line,
         image_line=image_line,
@@ -611,6 +633,34 @@ def replace_value(line, old, new):
     return line.replace(old, new)
 
 
+def set_arch_selector(lines, arch):
+    """`lines` with kubernetes.io/arch: <arch> under spec.nodeSelector.matchLabels.
+
+    Inserts the label after the last existing one; keeps a matching one; refuses
+    a different arch or any nodeSelector that is not the plain matchLabels form.
+    """
+    starts = [i for i, line in enumerate(lines) if line == "  nodeSelector:"]
+    if len(starts) != 1 or len(lines) < starts[0] + 3 or lines[starts[0] + 1] != "    matchLabels:":
+        raise RepoStateError("spec.nodeSelector is not a plain matchLabels map; edit it by hand")
+    first = starts[0] + 2
+    end = first
+    while end < len(lines) and re.match(r"      \S", lines[end]):
+        end += 1
+    labels = lines[first:end]
+    if not labels or not all(re.fullmatch(r"      [\w./-]+:[ \t]+\S.*", line) for line in labels):
+        raise RepoStateError("spec.nodeSelector.matchLabels is not a plain label map; edit it by hand")
+    for line in labels:
+        key, value = line.strip().split(":", 1)
+        if key == "kubernetes.io/arch":
+            if value.strip().strip("\"'") != arch:
+                raise RepoStateError(
+                    f"spec.nodeSelector pins kubernetes.io/arch to {value.strip()}, "
+                    f"but the target image is {arch}; edit it by hand"
+                )
+            return lines
+    return lines[:end] + [f"      kubernetes.io/arch: {arch}"] + lines[end:]
+
+
 def plan_change(round_, verified, release_url):
     """The edit that moves the round to `verified`, or None when already there."""
     current, target = round_.image, verified.image
@@ -621,12 +671,11 @@ def plan_change(round_, verified, release_url):
             f"{round_.entry} targets {current.reference}, which is not older than the "
             f"latest verified {target.reference}; refusing to move it"
         )
-    new_name = f"{round_.stem}-{dashed(target.hadron)}-k3s-{dashed(target.k3s)}"
+    new_name = target.round_name
     if new_name == round_.name:
         raise RepoStateError(
-            f"the new round would reuse the name {new_name!r} ({target.reference} carries the "
-            "same Hadron and k3s versions). A reused name is a spec update, not a new round "
-            "(ADR 0014); choose the name by hand."
+            f"the new round would reuse the name {new_name!r}. A reused name is a spec "
+            "update, not a new round (ADR 0014); choose the name by hand."
         )
     new_entry = os.path.join(os.path.dirname(round_.entry), f"{new_name}.yaml")
     new_path = os.path.join(round_.upgrades_dir, new_entry)
@@ -636,6 +685,7 @@ def plan_change(round_, verified, release_url):
     lines = round_.manifest.splitlines()
     lines[round_.name_line] = replace_value(lines[round_.name_line], round_.name, new_name)
     lines[round_.image_line] = replace_value(lines[round_.image_line], current.reference, target.reference)
+    lines = set_arch_selector(lines, target.arch)
     body_start = next(i for i, line in enumerate(lines) if line.strip() and not line.lstrip().startswith("#"))
     new_manifest = header(current, verified, release_url, round_.listed) + "\n" + "\n".join(lines[body_start:]) + "\n"
 
