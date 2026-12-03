@@ -255,11 +255,11 @@ class Bootstrap(RepoCase):
             fetch=Upstream(), git=self.git, today=TODAY, now=NOW, out=out, err=err,
         )
         self.assertEqual((code, err.getvalue()), (0, ""))
-        self.assertEqual(self.files(), ["hadron-prod-v0-5-2-k3s-v1-35-9.yaml", "kustomization.yaml", "namespace.yaml"])
-        self.assertIn("  - hadron-prod-v0-5-2-k3s-v1-35-9.yaml", self.read("kustomization.yaml"))
-        self.assertIn(AUTO_TAG, self.read("hadron-prod-v0-5-2-k3s-v1-35-9.yaml"))
+        self.assertEqual(self.files(), ["hadron-v0-5-2-amd64-kairos-v4-3-2-k3s-v1-35-9-k3s1.yaml", "kustomization.yaml", "namespace.yaml"])
+        self.assertIn("  - hadron-v0-5-2-amd64-kairos-v4-3-2-k3s-v1-35-9-k3s1.yaml", self.read("kustomization.yaml"))
+        self.assertIn(AUTO_TAG, self.read("hadron-v0-5-2-amd64-kairos-v4-3-2-k3s-v1-35-9-k3s1.yaml"))
         result = json.loads(out.getvalue())
-        self.assertEqual(result["clusters"][0]["lanes"]["auto"]["name"], "hadron-prod-v0-5-2-k3s-v1-35-9")
+        self.assertEqual(result["clusters"][0]["lanes"]["auto"]["name"], "hadron-v0-5-2-amd64-kairos-v4-3-2-k3s-v1-35-9-k3s1")
         with open(notes, encoding="utf-8") as handle:
             self.assertTrue(handle.read().startswith("Lane: auto"))
 
