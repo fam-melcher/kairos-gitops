@@ -599,6 +599,21 @@ class Generation(RepoCase):
         with self.assertRaisesRegex(ku.RepoStateError, "kubernetes.io/arch"):
             ku.set_arch_selector(lines, "arm64")
 
+    def test_arch_label_after_blank_or_comment_is_refused(self):
+        for gap in ("", "      # pinned by hand"):
+            with self.subTest(gap=gap):
+                lines = MANIFEST.replace(
+                    '"true"\n', f'"true"\n{gap}\n      kubernetes.io/arch: arm64\n'
+                ).splitlines()
+                with self.assertRaisesRegex(ku.RepoStateError, "not a plain label map"):
+                    ku.set_arch_selector(lines, "amd64")
+
+    def test_comment_after_the_label_map_is_not_part_of_it(self):
+        lines = MANIFEST.replace('"true"\n', '"true"\n\n  # spec comment\n').splitlines()
+        out = ku.set_arch_selector(lines, "amd64")
+        i = out.index('      kairos.io/managed: "true"')
+        self.assertEqual(out[i + 1], "      kubernetes.io/arch: amd64")
+
     def test_unusual_node_selector_is_refused(self):
         lines = MANIFEST.replace("    matchLabels:", "    matchExpressions:").splitlines()
         with self.assertRaisesRegex(ku.RepoStateError, "nodeSelector"):

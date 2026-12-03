@@ -643,9 +643,18 @@ def set_arch_selector(lines, arch):
     if len(starts) != 1 or len(lines) < starts[0] + 3 or lines[starts[0] + 1] != "    matchLabels:":
         raise RepoStateError("spec.nodeSelector is not a plain matchLabels map; edit it by hand")
     first = starts[0] + 2
-    end = first
-    while end < len(lines) and re.match(r"      \S", lines[end]):
-        end += 1
+
+    def filler(line):
+        return not line.strip() or line.lstrip().startswith("#")
+
+    # The map ends at the first real line indented less than its labels; blank
+    # and comment lines do not end it, so a label after one is not missed.
+    boundary = first
+    while boundary < len(lines) and (filler(lines[boundary]) or lines[boundary].startswith("      ")):
+        boundary += 1
+    end = boundary
+    while end > first and filler(lines[end - 1]):
+        end -= 1
     labels = lines[first:end]
     if not labels or not all(re.fullmatch(r"      [\w./-]+:[ \t]+\S.*", line) for line in labels):
         raise RepoStateError("spec.nodeSelector.matchLabels is not a plain label map; edit it by hand")
