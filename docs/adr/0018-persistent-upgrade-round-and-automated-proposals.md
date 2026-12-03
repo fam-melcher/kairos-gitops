@@ -53,6 +53,30 @@ When no round is listed, `kairos_upgrade.py` takes the newest round from git
 history as the starting point and adds the next one. That happens once, after
 PR #45 removed the last round.
 
+### Round names
+
+A round is named after its image, in the order of the image tag with dots as
+dashes: `hadron-<hadron>-<arch>-kairos-<kairos>-k3s-<k3s>-<build>`, for
+example `hadron-v0-6-3-amd64-kairos-v4-8-0-k3s-v1-36-6-k3s1`.
+
+The Kairos version is part of the name because a Kairos-only release reuses
+the Hadron and k3s versions: v4.8.0 shipped the same Hadron v0.6.3 and k3s
+v1.36.6 as v4.7.0, and a name built from those two alone would have been
+reused. The image variant, the model and the cluster are left out. They are
+constant per cluster, the directory already names the cluster, and a label
+value is limited to 63 characters: the kairos-operator puts the round name in
+the `kairos.io/nodeop` label of its Job. The architecture stays, because a
+future arm64 node needs a round of its own. The tool therefore writes the
+`standard`/`generic` names only and refuses any other image flavour.
+
+The new manifest also pins `kubernetes.io/arch: <arch>` in
+`spec.nodeSelector.matchLabels`, so a round only touches nodes the image
+boots on. The tool adds the label when it is missing and refuses a different
+arch already in the manifest.
+
+Names of the older form, `<stem>-vX-Y-Z-k3s-vX-Y-Z`, stay readable. The next
+proposal replaces the round and renames it to the new scheme.
+
 ### The planner and its two lanes
 
 `.github/scripts/kairos_upgrade_plan.py` reads `.github/kairos-upgrade.json`
