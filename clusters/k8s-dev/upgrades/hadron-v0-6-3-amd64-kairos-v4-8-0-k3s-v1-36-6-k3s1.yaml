@@ -1,9 +1,9 @@
-# Upgrade round: Kairos v4.7.0 (unchanged), k3s v1.35.10 -> v1.36.6 (Kubernetes v1.35 -> v1.36).
-# Hadron v0.6.3 is the build Kairos v4.7.0 ships: https://github.com/kairos-io/kairos/releases/tag/v4.7.0
+# Upgrade round: Kairos v4.7.0 -> v4.8.0, k3s v1.36.6 -> v1.36.6 (same minor).
+# Hadron v0.6.3 is the build Kairos v4.8.0 ships: https://github.com/kairos-io/kairos/releases/tag/v4.8.0
 #
 # Verified by .github/scripts/kairos_upgrade.py:
-#   - quay.io tag exists, pushed 2026-11-23,
-#     digest sha256:2c12e887d3e97d0d72454466419c73699bcf599ce2f3fe92c0ef084f11419722
+#   - quay.io tag exists, pushed 2026-11-30,
+#     digest sha256:72cdf233246bd29126b5d8bf75a97d57b886000ad64164af10992c68093b13b1
 #   - the newest k3s build on the v1.36 line in that release
 #
 # Still to do before merging (docs/runbooks/node-upgrade.md):
@@ -12,17 +12,17 @@
 #   - etcd snapshot taken and copied off-node
 #   - all nodes Ready, etcd reporting healthy members
 #   - paired kairos-configs pull request bumping scripts/build-iso.sh
-#   - workloads checked against Kubernetes v1.36 API removals
 apiVersion: operator.kairos.io/v1alpha1
 kind: NodeOpUpgrade
 metadata:
-  name: hadron-dev-v0-6-3-k3s-v1-36-6
+  name: hadron-v0-6-3-amd64-kairos-v4-8-0-k3s-v1-36-6-k3s1
   namespace: kairos-system
 spec:
-  image: quay.io/kairos/hadron:v0.6.3-standard-amd64-generic-v4.7.0-k3s-v1.36.6-k3s1
+  image: quay.io/kairos/hadron:v0.6.3-standard-amd64-generic-v4.8.0-k3s-v1.36.6-k3s1
   nodeSelector:
     matchLabels:
       kairos.io/managed: "true"
+      kubernetes.io/arch: amd64
   # One node at a time: the operator holds the slot until the node has rebooted
   # and rejoined, and stops the round if one does not (ADR 0014).
   concurrency: 1
