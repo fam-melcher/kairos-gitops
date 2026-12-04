@@ -1,0 +1,9 @@
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: arc-homelab-l
+  namespace: argocd
+spec:
+  source:
+    # Same version as arc-controller (ARC requires it).
+    targetRevision: 0.15.1
