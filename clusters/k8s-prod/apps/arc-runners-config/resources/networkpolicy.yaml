@@ -1,0 +1,51 @@
+# ADR 0023. Enforced by k3s's embedded kube-router controller.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: runners
+  namespace: arc-runners
+spec:
+  podSelector: {}
+  policyTypes:
+    - Ingress
+    - Egress
+  # No ingress rules: nothing may connect to runner pods.
+  ingress: []
+  egress:
+    # kube-dns
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: kube-system
+          podSelector:
+            matchLabels:
+              k8s-app: kube-dns
+      ports:
+        - { protocol: UDP, port: 53 }
+        - { protocol: TCP, port: 53 }
+    # apiserver, on the node IPs
+    - to:
+        - ipBlock: { cidr: 192.168.30.10/32 }
+        - ipBlock: { cidr: 192.168.30.36/32 }
+        - ipBlock: { cidr: 192.168.30.42/32 }
+      ports:
+        - { protocol: TCP, port: 6443 }
+    # identity provider, via the gateway LoadBalancer IP
+    - to:
+        - ipBlock: { cidr: 192.168.30.3/32 }
+      ports:
+        - { protocol: TCP, port: 443 }
+    # internet, no private ranges
+    - to:
+        - ipBlock:
+            cidr: 0.0.0.0/0
+            except:
+              - 10.0.0.0/8
+              - 172.16.0.0/12
+              - 192.168.0.0/16
+              - 100.64.0.0/10
+              - 169.254.0.0/16
+              - 127.0.0.0/8
+      ports:
+        - { protocol: TCP, port: 80 }
+        - { protocol: TCP, port: 443 }
