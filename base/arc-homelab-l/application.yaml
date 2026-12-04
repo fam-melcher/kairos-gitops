@@ -1,0 +1,85 @@
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: arc-homelab-l
+  namespace: argocd
+  finalizers:
+    - resources-finalizer.argocd.argoproj.io
+spec:
+  project: default
+  source:
+    # ADR 0023. The three scale sets differ only in name, maxRunners,
+    # resources and work dir size.
+    repoURL: ghcr.io/actions/actions-runner-controller-charts
+    chart: gha-runner-scale-set
+    # targetRevision intentionally absent — supplied per cluster by
+    # clusters/<name>/apps/arc-homelab-l/version-patch.yaml.
+    helm:
+      values: |
+        githubConfigUrl: https://github.com/fam-melcher
+        githubConfigSecret: arc-github-app
+        runnerGroup: homelab-l
+        runnerScaleSetName: homelab-l
+        minRunners: 0
+        maxRunners: 1
+        controllerServiceAccount:
+          namespace: arc-system
+          name: arc-controller
+        template:
+          spec:
+            automountServiceAccountToken: false
+            securityContext:
+              runAsNonRoot: true
+              runAsUser: 1001
+              runAsGroup: 1001
+              fsGroup: 1001
+              seccompProfile:
+                type: RuntimeDefault
+            containers:
+              - name: runner
+                image: ghcr.io/actions/actions-runner:2.338.2
+                command: ["/home/runner/run.sh"]
+                securityContext:
+                  allowPrivilegeEscalation: false
+                  capabilities:
+                    drop: [ALL]
+                resources:
+                  requests:
+                    cpu: "2"
+                    memory: 6Gi
+                    ephemeral-storage: 50Gi
+                  limits:
+                    cpu: "4"
+                    memory: 12Gi
+                    ephemeral-storage: 50Gi
+                volumeMounts:
+                  - name: work
+                    mountPath: /home/runner/_work
+                  - name: kube-ca
+                    mountPath: /etc/kube-ca
+                    readOnly: true
+            volumes:
+              - name: work
+                emptyDir:
+                  sizeLimit: 50Gi
+              - name: kube-ca
+                configMap:
+                  name: kube-root-ca.crt
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: arc-runners
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    # ADR 0008: the AutoscalingRunnerSet CRD comes from arc-controller and the
+    # namespace from arc-runners-config; nothing orders them, so retry.
+    retry:
+      limit: 10
+      backoff:
+        duration: 10s
+        factor: 2
+        maxDuration: 3m
+    syncOptions:
+      - SkipDryRunOnMissingResource=true
+      # CreateNamespace=true is NOT set — arc-runners-config owns arc-runners.

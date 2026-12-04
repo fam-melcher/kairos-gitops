@@ -22,3 +22,8 @@ resources:
   - apps/cnpg-operator
   - apps/keycloak-config
   - apps/node-config
+  - apps/arc-controller
+  - apps/arc-runners-config
+  - apps/arc-homelab-s
+  - apps/arc-homelab-m
+  - apps/arc-homelab-l

@@ -1,0 +1,32 @@
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: arc-controller
+  namespace: argocd
+  finalizers:
+    - resources-finalizer.argocd.argoproj.io
+spec:
+  project: default
+  source:
+    # OCI Helm chart, repoURL without oci:// (same form as envoy-gateway). ADR 0023.
+    repoURL: ghcr.io/actions/actions-runner-controller-charts
+    chart: gha-runner-scale-set-controller
+    # targetRevision intentionally absent — supplied per cluster by
+    # clusters/<name>/apps/arc-controller/version-patch.yaml.
+    helm:
+      values: |
+        # Pins the controller ServiceAccount name to arc-controller; the
+        # scale sets reference it in controllerServiceAccount.
+        fullnameOverride: arc-controller
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: arc-system
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - CreateNamespace=true
+      # The chart's CRDs are 0.6-1.2 MB each, over client-side apply's
+      # 262,144-byte limit (ADR 0003).
+      - ServerSideApply=true
