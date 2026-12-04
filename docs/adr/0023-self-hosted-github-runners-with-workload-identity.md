@@ -69,9 +69,21 @@ charts:
   pod. Local disk over Ceph: faster, and no RBD image per job.
 - The apiserver CA comes from the `kube-root-ca.crt` ConfigMap.
 - A NetworkPolicy allows egress to DNS, to the apiserver, to the identity
-  provider and to the internet, and denies every other private address range.
-  The home network, the nodes' other ports and the Ceph cluster are
-  unreachable from a job.
+  provider and to the internet on ports 80 and 443, and denies every other
+  private address range: the home network and the Ceph cluster are
+  unreachable from a job. The identity provider is named by its gateway's proxy
+  pods, not by its LoadBalancer IP, because that address is translated to the
+  pods before the policy is evaluated.
+- A NetworkPolicy does not guarantee isolation from the node a pod runs on:
+  Kubernetes exempts that traffic from pod isolation, and whether it is
+  filtered depends on the network plugin. Measured on 2026-12-04 from a
+  runner, k3s' policy controller did filter it: SSH, the kubelet and etcd
+  were unreachable on every node, the runner's own included, and only the
+  apiserver port answered. That is an implementation detail, not a guarantee.
+  Until a host-level control (a firewall on the nodes for traffic from the pod
+  network) enforces it, a job is treated as able to reach the services of its
+  own node, which is one more reason only selected private repositories may
+  use the runners.
 
 ### Who may run jobs (prevention, enforced by GitHub)
 
@@ -94,6 +106,11 @@ charts:
 - The environment's deployment branch rule allows `main` only. A job from any
   other branch or a pull request does not get the environment, so it gets no
   subject the identity provider accepts and no cluster token.
+- The environment subject is the same for every branch, so the branch rule is
+  not the only check: a claim policy on the client also requires the token's
+  `repository`, `ref` (`refs/heads/main`) and `environment` claims to match.
+  The cluster user is a user linked to the GitHub subject; the client has no
+  service account, which would let the same token bypass the claim policy.
 - The issued access token lives five minutes. RBAC for the client's user is a
   RoleBinding in git, scoped to the consumer's namespaces.
 - These clients are created through the identity provider's admin API, not
