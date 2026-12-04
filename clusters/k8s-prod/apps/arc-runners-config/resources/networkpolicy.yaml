@@ -30,11 +30,17 @@ spec:
         - ipBlock: { cidr: 192.168.30.42/32 }
       ports:
         - { protocol: TCP, port: 6443 }
-    # identity provider, via the gateway LoadBalancer IP
+    # identity provider: its LoadBalancer IP is translated to the gateway's proxy
+    # pods before the policy is evaluated, so the rule names those pods.
     - to:
-        - ipBlock: { cidr: 192.168.30.3/32 }
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: envoy-gateway-system
+          podSelector:
+            matchLabels:
+              gateway.envoyproxy.io/owning-gateway-name: main
       ports:
-        - { protocol: TCP, port: 443 }
+        - { protocol: TCP, port: 10443 }
     # internet, no private ranges
     - to:
         - ipBlock:
