@@ -1,0 +1,9 @@
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: arc-controller
+  namespace: argocd
+spec:
+  source:
+    # ARC requires the controller and all scale sets on the same version.
+    targetRevision: 0.15.1

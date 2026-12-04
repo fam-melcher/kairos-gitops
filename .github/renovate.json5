@@ -95,6 +95,29 @@
       versioningTemplate: "regex:^v(?<major>\\d+)\\.(?<minor>\\d+)\\.(?<patch>\\d+)$",
     },
     {
+      // ARC's charts are OCI artifacts; tags carry no v. Controller and scale
+      // sets must run the same version, so they are grouped below (ADR 0023).
+      customType: "regex",
+      managerFilePatterns: ["/^clusters/[^/]+/apps/arc-controller/version-patch\\.yaml$/"],
+      matchStrings: ["targetRevision: \"?(?<currentValue>\\d[^\"\\s]*)\"?"],
+      depNameTemplate: "ghcr.io/actions/actions-runner-controller-charts/gha-runner-scale-set-controller",
+      datasourceTemplate: "docker",
+    },
+    {
+      customType: "regex",
+      managerFilePatterns: ["/^clusters/[^/]+/apps/arc-homelab-[sml]/version-patch\\.yaml$/"],
+      matchStrings: ["targetRevision: \"?(?<currentValue>\\d[^\"\\s]*)\"?"],
+      depNameTemplate: "ghcr.io/actions/actions-runner-controller-charts/gha-runner-scale-set",
+      datasourceTemplate: "docker",
+    },
+    {
+      // The runner image, in each scale set's inline Helm values.
+      customType: "regex",
+      managerFilePatterns: ["/^base/arc-homelab-[sml]/application\\.yaml$/"],
+      matchStrings: ["image: (?<depName>ghcr\\.io/actions/actions-runner):(?<currentValue>\\d[^\"\\s@]*)"],
+      datasourceTemplate: "docker",
+    },
+    {
       // The minor is in the branch name and the version in the file name;
       // both move together.
       customType: "regex",
@@ -149,6 +172,26 @@
       minimumReleaseAge: "10 days",
     },
     {
+      // Base files carry no cluster path; the scale sets are prod only.
+      matchFileNames: ["base/arc-homelab-*/**"],
+      additionalBranchPrefix: "k8s-prod-",
+      commitMessageSuffix: "(k8s-prod)",
+      addLabels: ["k8s-prod"],
+      minimumReleaseAge: "10 days",
+    },
+    {
+      // ARC requires identical versions across controller and scale sets.
+      matchDepNames: [
+        "ghcr.io/actions/actions-runner-controller-charts/gha-runner-scale-set-controller",
+        "ghcr.io/actions/actions-runner-controller-charts/gha-runner-scale-set",
+      ],
+      groupName: "actions-runner-controller",
+    },
+    {
+      matchDepNames: ["ghcr.io/actions/actions-runner"],
+      groupName: "actions-runner image",
+    },
+    {
       // The release and the images its tag forgets to name move as one.
       matchDepNames: [
         "kairos-io/kairos-operator",
@@ -198,6 +241,9 @@
         "quay.io/cephcsi/cephcsi",
         // The operator manages the storage driver (ADR 0020).
         "ceph/ceph-csi-operator",
+        // Ships CRDs (ADR 0023).
+        "ghcr.io/actions/actions-runner-controller-charts/gha-runner-scale-set-controller",
+        "ghcr.io/actions/actions-runner-controller-charts/gha-runner-scale-set",
       ],
       automerge: false,
     },
