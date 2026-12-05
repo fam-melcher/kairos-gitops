@@ -54,6 +54,11 @@ runs for months, the fourth because the default inventory misses binaries:
    Syft, including those binaries, and lets Grype match that inventory. It is
    switched on here.
 
+Beyond these, the fork corrects how findings are reported to Harbor (fix
+versions, CVSS, and a fix state in `status`, because Harbor only refreshes a
+stored finding when its severity or status changes) and lets Harbor generate
+SBOMs through Syft. `FORK.md` in the fork lists each change.
+
 Grype's own age check stays on: a scan against a database that is too old
 fails. A failed scan is better than a clean-looking report from stale data.
 
