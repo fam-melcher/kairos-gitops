@@ -36,8 +36,9 @@ manual rescue breaks.
 
 Trivy is disabled; Grype is the only scanner and the system default. The
 community adapter is forked to `fam-melcher/harbor-scanner-grype`, pinned to a
-reviewed commit, built and signed by us. The fork carries three changes,
-because the upstream behaviour is not enough for a pod that runs for months:
+reviewed commit, built and signed by us. The fork carries four changes:
+the first three because the upstream behaviour is not enough for a pod that
+runs for months, the fourth because the default inventory misses binaries:
 
 1. **The adapter keeps the vulnerability database current itself**, on a fixed
    interval. Upstream loads it once at startup.
@@ -45,6 +46,13 @@ because the upstream behaviour is not enough for a pod that runs for months:
    scan runs. Grype's update deletes the old database before the new one is in
    place, so a scan during the update would find none.
 3. **Harbor sees the real age of the database**, not the age at startup.
+4. **Binaries that belong to OS packages are scanned as well.** Grype skips a
+   binary whose file an OS package owns and judges only the package. A Go
+   program shipped by the distribution then hides the Go version it was built
+   with, and vulnerabilities in it go unreported until the distribution
+   rebuilds it. With this option the adapter first catalogs the image with
+   Syft, including those binaries, and lets Grype match that inventory. It is
+   switched on here.
 
 Grype's own age check stays on: a scan against a database that is too old
 fails. A failed scan is better than a clean-looking report from stale data.
