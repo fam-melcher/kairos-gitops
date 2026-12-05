@@ -99,11 +99,16 @@ spec:
                 -d '{"schedule": {"type": "Custom", "cron": "0 0 3 * * *"}}' > /dev/null
 
               echo "schedule: garbage collection, weekly Sunday 04:00"
-              gc_cron=$(api GET /system/gc/schedule | jq -r '.schedule.cron // ""')
-              if [ "$gc_cron" != "0 0 4 * * 0" ]; then
-                api PUT /system/gc/schedule \
-                  -d '{"schedule": {"type": "Custom", "cron": "0 0 4 * * 0"},
-                       "parameters": {"delete_untagged": false, "dry_run": false, "workers": 1}}' > /dev/null
+              gc_want='{"schedule": {"type": "Custom", "cron": "0 0 4 * * 0"},
+                        "parameters": {"delete_untagged": false, "dry_run": false, "workers": 1}}'
+              # job_parameters comes back as a JSON-encoded string.
+              if ! api GET /system/gc/schedule | jq -e --argjson w "$gc_want" '
+                   (.schedule.type == $w.schedule.type) and
+                   (.schedule.cron == $w.schedule.cron) and
+                   (((.job_parameters // "{}") | fromjson? // {})
+                     | {delete_untagged, dry_run, workers}) == $w.parameters
+                 ' > /dev/null; then
+                api PUT /system/gc/schedule -d "$gc_want" > /dev/null
               fi
 
               # auth_mode only switches while no local user besides admin exists,
