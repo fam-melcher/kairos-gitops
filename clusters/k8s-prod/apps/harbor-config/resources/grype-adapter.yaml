@@ -60,8 +60,8 @@ spec:
             timeoutSeconds: 3
             failureThreshold: 6
           resources:
-            requests: { cpu: 250m, memory: 1Gi, ephemeral-storage: 2Gi }
-            limits: { cpu: "2", memory: 3Gi, ephemeral-storage: 8Gi }
+            requests: { cpu: 250m, memory: 1Gi, ephemeral-storage: 6Gi }
+            limits: { cpu: "2", memory: 3Gi, ephemeral-storage: 16Gi }
           securityContext:
             allowPrivilegeEscalation: false
             readOnlyRootFilesystem: true
@@ -71,9 +71,10 @@ spec:
             - { name: grype-db, mountPath: /grype-db }
             - { name: tmp, mountPath: /tmp }
       volumes:
+        # An update holds the old database, the download and the new one at once.
         - name: grype-db
           emptyDir:
-            sizeLimit: 3Gi
+            sizeLimit: 10Gi
         - name: tmp
           emptyDir:
             sizeLimit: 5Gi
