@@ -1,0 +1,126 @@
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: harbor
+  namespace: argocd
+  finalizers:
+    - resources-finalizer.argocd.argoproj.io
+spec:
+  project: default
+  source:
+    # ADR 0024.
+    repoURL: https://helm.goharbor.io
+    chart: harbor
+    # targetRevision intentionally absent — supplied per cluster by
+    # clusters/<name>/apps/harbor/version-patch.yaml.
+    helm:
+      values: |
+        # TLS ends at the gateway; the chart's nginx serves plain HTTP.
+        expose:
+          type: clusterIP
+          tls:
+            enabled: false
+          clusterIP:
+            name: harbor
+        externalURL: https://harbor.k8s-prod.home.fam-melcher.net
+
+        # Secrets created by hand in the harbor namespace (ADR 0024).
+        existingSecretAdminPassword: harbor-admin
+        existingSecretSecretKey: harbor-keys
+        core:
+          existingSecret: harbor-keys
+          secretName: harbor-keys
+          existingXsrfSecret: harbor-keys
+          resources:
+            requests: { cpu: 200m, memory: 256Mi }
+            limits: { cpu: "1", memory: 1Gi }
+        jobservice:
+          existingSecret: harbor-keys
+          # Each scan holds a worker for its whole run; bounds scan memory.
+          maxJobWorkers: 2
+          jobLoggers:
+            - database
+          resources:
+            requests: { cpu: 100m, memory: 256Mi }
+            limits: { cpu: "1", memory: 768Mi }
+        registry:
+          existingSecret: harbor-keys
+          credentials:
+            existingSecret: harbor-keys
+          registry:
+            resources:
+              requests: { cpu: 100m, memory: 128Mi }
+              limits: { cpu: "1", memory: 512Mi }
+          controller:
+            resources:
+              requests: { cpu: 50m, memory: 64Mi }
+              limits: { cpu: 500m, memory: 256Mi }
+        portal:
+          resources:
+            requests: { cpu: 50m, memory: 64Mi }
+            limits: { cpu: 200m, memory: 128Mi }
+        nginx:
+          resources:
+            requests: { cpu: 50m, memory: 64Mi }
+            limits: { cpu: 500m, memory: 128Mi }
+
+        # RWO registry volume: a rolling update would hit Multi-Attach. The chart
+        # has one global strategy, applied to every Deployment.
+        updateStrategy:
+          type: Recreate
+
+        # Grype is the only scanner; the config job registers it.
+        trivy:
+          enabled: false
+
+        database:
+          type: external
+          external:
+            host: cnpg-harbor-rw.harbor.svc
+            port: "5432"
+            username: harbor
+            coreDatabase: harbor
+            existingSecret: cnpg-harbor-app
+            sslmode: require
+
+        redis:
+          type: internal
+          internal:
+            resources:
+              requests: { cpu: 50m, memory: 64Mi }
+              limits: { cpu: 200m, memory: 256Mi }
+
+        persistence:
+          enabled: true
+          persistentVolumeClaim:
+            registry:
+              storageClass: standard-rwo
+              accessMode: ReadWriteOnce
+              size: 10Gi
+            redis:
+              storageClass: standard-rwo
+              accessMode: ReadWriteOnce
+              size: 1Gi
+          imageChartStorage:
+            type: filesystem
+
+        metrics:
+          enabled: false
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: harbor
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    # ADR 0008: harbor-config owns the namespace and the database; Harbor's core
+    # pod waits for the database on its own.
+    retry:
+      limit: 10
+      backoff:
+        duration: 10s
+        factor: 2
+        maxDuration: 3m
+    syncOptions:
+      # CreateNamespace=true is NOT set — harbor-config owns the harbor Namespace.
+      - SkipDryRunOnMissingResource=true
