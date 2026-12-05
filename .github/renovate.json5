@@ -264,6 +264,7 @@
         // Database migrations; our own adapter build (ADR 0024).
         "harbor",
         "ghcr.io/fam-melcher/harbor-scanner-grype",
+        "registry.gitlab.com/gitlab-ci-utils/curl-jq",
       ],
       automerge: false,
     },
