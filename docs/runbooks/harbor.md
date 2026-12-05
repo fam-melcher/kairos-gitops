@@ -44,6 +44,8 @@ self-signed key pair that signs registry tokens; nothing else trusts it.
 dir=$(mktemp -d) && cd "$dir"
 openssl req -x509 -newkey rsa:4096 -nodes -days 3650 \
   -subj "/CN=harbor-token-service" -keyout tls.key -out tls.crt 2>/dev/null
+# Harbor only reads the key in the traditional RSA format, not PKCS#8.
+openssl rsa -in tls.key -traditional -out tls.key 2>/dev/null
 regpw=$(openssl rand -hex 16)
 kubectl -n harbor create secret generic harbor-keys \
   --from-literal=secret="$(openssl rand -hex 16)" \

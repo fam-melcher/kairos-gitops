@@ -101,15 +101,39 @@ spec:
               echo "schedule: garbage collection, weekly Sunday 04:00"
               gc_want='{"schedule": {"type": "Custom", "cron": "0 0 4 * * 0"},
                         "parameters": {"delete_untagged": false, "dry_run": false, "workers": 1}}'
-              # job_parameters comes back as a JSON-encoded string.
+              # job_parameters comes back as a JSON-encoded string, without
+              # dry_run when it is false.
               if ! api GET /system/gc/schedule | jq -e --argjson w "$gc_want" '
                    (.schedule.type == $w.schedule.type) and
                    (.schedule.cron == $w.schedule.cron) and
                    (((.job_parameters // "{}") | fromjson? // {})
-                     | {delete_untagged, dry_run, workers}) == $w.parameters
+                     | {delete_untagged, dry_run: (.dry_run // false), workers}) == $w.parameters
                  ' > /dev/null; then
                 api PUT /system/gc/schedule -d "$gc_want" > /dev/null
               fi
+
+              # Every project: scan and SBOM on push, no pulls with a critical
+              # finding. The default project library is private.
+              echo "projects: scan, SBOM, pull prevention"
+              policy='{"auto_scan": "true", "auto_sbom_generation": "true",
+                       "prevent_vul": "true", "severity": "critical"}'
+              page=1
+              while :; do
+                projects=$(api GET "/projects?page=${page}&page_size=100")
+                [ "$(echo "$projects" | jq 'length')" -gt 0 ] || break
+                echo "$projects" | jq -c '.[] | {project_id, name, metadata}' | while read -r p; do
+                  name=$(echo "$p" | jq -r .name)
+                  id=$(echo "$p" | jq -r .project_id)
+                  want="$policy"
+                  [ "$name" = library ] && want=$(echo "$policy" | jq -c '. + {public: "false"}')
+                  if ! echo "$p" | jq -e --argjson w "$want" \
+                       '.metadata as $m | all($w | to_entries[]; $m[.key] == .value)' > /dev/null; then
+                    echo "  ${name}: updating"
+                    api PUT "/projects/${id}" -d "$(jq -n --argjson m "$want" '{metadata: $m}')" > /dev/null
+                  fi
+                done
+                page=$((page + 1))
+              done
 
               # auth_mode only switches while no local user besides admin exists,
               # so it is sent only when it is not set yet.
