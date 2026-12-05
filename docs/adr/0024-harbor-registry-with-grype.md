@@ -72,6 +72,18 @@ Harbor's Scan-all job rescans every image daily, with whatever scanner a project
 uses, so images that were clean at push time are checked against new
 vulnerabilities. Scanning in CI is out of scope.
 
+### Pull prevention and SBOMs
+
+Every project scans and generates an SBOM on push, and refuses pulls of an
+image with a critical finding. Tests showed Grype's findings on Alpine-based
+images to be real, not noise: a package upgrade removed almost all of them.
+Critical is the threshold to start with; it lets High through, which includes
+well-known vulnerabilities rated 8.x. Rules finer than a threshold, such as
+blocking only when a fix exists or after a grace period, are not something
+Harbor offers and would need their own tooling. The configuration job applies
+these settings to every project, so a new project gets them on the next sync.
+The default project `library` is private.
+
 ### Storage
 
 Registry data lives on a ceph-csi-rbd ReadWriteOnce volume with one registry
@@ -101,8 +113,6 @@ chart would otherwise regenerate on every render. The runbook
 
 ## Not yet
 
-- Blocking pulls by severity, until Grype's noise on Alpine-based images is
-  understood.
 - Monitoring and alerts: volume fill, failed scans, database age.
 - Nodes pulling from Harbor (container runtime trust and credentials).
 - Webhooks and notifications.
