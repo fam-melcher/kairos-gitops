@@ -132,6 +132,23 @@
     },
     {
       customType: "regex",
+      managerFilePatterns: ["/^clusters/[^/]+/apps/harbor/version-patch\\.yaml$/"],
+      matchStrings: ["targetRevision: \"?(?<currentValue>v?\\d[^\"\\s]*)\"?"],
+      depNameTemplate: "harbor",
+      datasourceTemplate: "helm",
+      registryUrlTemplate: "https://helm.goharbor.io",
+    },
+    {
+      // The Grype adapter image (ADR 0024) and the config job's image.
+      customType: "regex",
+      managerFilePatterns: ["/^clusters/[^/]+/apps/harbor-config/resources/(grype-adapter|config-job)\\.yaml$/"],
+      matchStrings: [
+        "image: (?<depName>[^\\s:@]+(?::\\d+)?/[^\\s:@]+):(?<currentValue>\\d[^\\s@]*)(?:@(?<currentDigest>sha256:[a-f0-9]{64}))?",
+      ],
+      datasourceTemplate: "docker",
+    },
+    {
+      customType: "regex",
       managerFilePatterns: ["/^\\.github/workflows/[^/]+\\.ya?ml$/"],
       matchStrings: ["'pyyaml==(?<currentValue>[^']+)'"],
       depNameTemplate: "pyyaml",
@@ -244,6 +261,9 @@
         // Ships CRDs (ADR 0023).
         "ghcr.io/actions/actions-runner-controller-charts/gha-runner-scale-set-controller",
         "ghcr.io/actions/actions-runner-controller-charts/gha-runner-scale-set",
+        // Database migrations; our own adapter build (ADR 0024).
+        "harbor",
+        "ghcr.io/fam-melcher/harbor-scanner-grype",
       ],
       automerge: false,
     },
