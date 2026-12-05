@@ -1,0 +1,164 @@
+# Applies Harbor's runtime configuration through its API (ADR 0024). Idempotent;
+# waits for Harbor itself, since harbor-config can sync before the chart does.
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: harbor-config
+  namespace: harbor
+  annotations:
+    argocd.argoproj.io/hook: PostSync
+    argocd.argoproj.io/hook-delete-policy: BeforeHookCreation,HookSucceeded
+spec:
+  backoffLimit: 3
+  activeDeadlineSeconds: 3600
+  template:
+    spec:
+      restartPolicy: Never
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        runAsGroup: 65532
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: configure
+          image: registry.gitlab.com/gitlab-ci-utils/curl-jq:5.0.3@sha256:eaf99ecea8b7e4fbbe161db8ba6fa2099a1d53b4e108926492d3c6577135b1f0
+          command: ["/bin/sh", "-c"]
+          args:
+            - |
+              set -eu
+              umask 077
+
+              BASE=http://harbor-core/api/v2.0
+              SCANNER_URL=http://harbor-scanner-grype.harbor.svc:8080
+              OIDC_ENDPOINT=https://keycloak.k8s-prod.home.fam-melcher.net/realms/fam-melcher
+
+              jq -rn --arg u "admin:${HARBOR_ADMIN_PASSWORD}" '"user = \($u | @json)"' > /tmp/curlrc
+
+              # Prints the response body; on failure prints the request and the
+              # response to stderr and returns non-zero.
+              api() {
+                method=$1; path=$2; shift 2
+                if curl -sS --fail-with-body --max-time 60 -K /tmp/curlrc -X "$method" \
+                     -H 'Content-Type: application/json' "$@" "${BASE}${path}" \
+                     > /tmp/body 2> /tmp/err; then
+                  cat /tmp/body
+                else
+                  echo "${method} ${path} failed" >&2
+                  cat /tmp/err /tmp/body >&2
+                  return 1
+                fi
+              }
+
+              echo "waiting for Harbor"
+              i=0
+              until curl -sS -f --max-time 5 "${BASE}/ping" > /dev/null 2>&1; do
+                i=$((i + 1))
+                [ "$i" -le 180 ] || { echo "Harbor did not become ready" >&2; exit 1; }
+                sleep 10
+              done
+
+              echo "scanner: grype"
+              scanner=$(jq -n --arg url "$SCANNER_URL" '{
+                name: "grype",
+                description: "Grype through the harbor-scanner-grype adapter",
+                url: $url,
+                auth: "",
+                skip_certVerify: false,
+                use_internal_addr: true,
+                disabled: false
+              }')
+              uuid=$(api GET '/scanners?page_size=100' | jq -r '.[] | select(.name == "grype") | .uuid' | head -n 1)
+              if [ -z "$uuid" ]; then
+                api POST /scanners -d "$scanner" > /dev/null
+                uuid=$(api GET '/scanners?page_size=100' | jq -r '.[] | select(.name == "grype") | .uuid' | head -n 1)
+              else
+                api PUT "/scanners/${uuid}" -d "$scanner" > /dev/null
+              fi
+              [ -n "$uuid" ] || { echo "scanner registration not found" >&2; exit 1; }
+              api PATCH "/scanners/${uuid}" -d '{"is_default": true}' > /dev/null
+
+              # Harbor reaching the adapter is informational: the adapter loads
+              # its vulnerability database first and may not answer yet.
+              ping=$(echo "$scanner" | jq -c '{name, url, auth}')
+              i=0
+              until api POST /scanners/ping -d "$ping" > /dev/null 2> /dev/null; do
+                i=$((i + 1))
+                if [ "$i" -gt 30 ]; then
+                  echo "warning: Harbor cannot reach the Grype adapter yet" >&2
+                  break
+                fi
+                sleep 10
+              done
+
+              # Harbor's cron has six fields, seconds first, and runs in UTC.
+              # PUT creates the schedule when none exists; unchanged is a no-op.
+              echo "schedule: scan all, daily 03:00"
+              api PUT /system/scanAll/schedule \
+                -d '{"schedule": {"type": "Custom", "cron": "0 0 3 * * *"}}' > /dev/null
+
+              echo "schedule: garbage collection, weekly Sunday 04:00"
+              gc_want='{"schedule": {"type": "Custom", "cron": "0 0 4 * * 0"},
+                        "parameters": {"delete_untagged": false, "dry_run": false, "workers": 1}}'
+              # job_parameters comes back as a JSON-encoded string.
+              if ! api GET /system/gc/schedule | jq -e --argjson w "$gc_want" '
+                   (.schedule.type == $w.schedule.type) and
+                   (.schedule.cron == $w.schedule.cron) and
+                   (((.job_parameters // "{}") | fromjson? // {})
+                     | {delete_untagged, dry_run, workers}) == $w.parameters
+                 ' > /dev/null; then
+                api PUT /system/gc/schedule -d "$gc_want" > /dev/null
+              fi
+
+              # auth_mode only switches while no local user besides admin exists,
+              # so it is sent only when it is not set yet.
+              echo "authentication: OIDC"
+              auth_mode=$(api GET /configurations | jq -r '.auth_mode.value // ""')
+              oidc=$(jq -n \
+                --arg endpoint "$OIDC_ENDPOINT" \
+                --arg secret "$OIDC_CLIENT_SECRET" '{
+                  auth_mode: "oidc_auth",
+                  oidc_name: "Identity provider",
+                  oidc_endpoint: $endpoint,
+                  oidc_client_id: "harbor",
+                  oidc_client_secret: $secret,
+                  oidc_scope: "openid,profile,email,groups",
+                  oidc_groups_claim: "groups",
+                  oidc_admin_group: "harbor-admins",
+                  oidc_user_claim: "preferred_username",
+                  oidc_auto_onboard: true,
+                  oidc_verify_cert: true
+                }')
+              if [ "$auth_mode" = "oidc_auth" ]; then
+                oidc=$(echo "$oidc" | jq -c 'del(.auth_mode)')
+              fi
+              api PUT /configurations -d "$oidc" > /dev/null
+
+              echo "done"
+          env:
+            - name: HARBOR_ADMIN_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: harbor-admin
+                  key: HARBOR_ADMIN_PASSWORD
+            - name: OIDC_CLIENT_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: harbor-oidc
+                  key: client-secret
+          resources:
+            requests: { cpu: 10m, memory: 32Mi }
+            limits: { cpu: 200m, memory: 64Mi }
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ALL]
+          volumeMounts:
+            - { name: tmp, mountPath: /tmp }
+      volumes:
+        - name: tmp
+          emptyDir:
+            medium: Memory
+            sizeLimit: 16Mi
