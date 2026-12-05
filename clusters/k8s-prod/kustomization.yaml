@@ -27,3 +27,5 @@ resources:
   - apps/arc-homelab-s
   - apps/arc-homelab-m
   - apps/arc-homelab-l
+  - apps/harbor-config
+  - apps/harbor

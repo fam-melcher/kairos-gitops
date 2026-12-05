@@ -1,0 +1,19 @@
+apiVersion: postgresql.cnpg.io/v1
+kind: Cluster
+metadata:
+  name: cnpg-harbor
+  namespace: harbor
+spec:
+  instances: 1
+  # A drain must not stall on a one-instance primary (see cnpg-keycloak).
+  enablePDB: false
+  storage:
+    storageClass: standard-rwo
+    size: 5Gi
+  resources:
+    requests: { cpu: 100m, memory: 256Mi }
+    limits: { cpu: "1", memory: 512Mi }
+  bootstrap:
+    initdb:
+      database: harbor
+      owner: harbor

@@ -1,0 +1,53 @@
+# ADR 0024. Enforced by k3s's embedded kube-router controller, which sees pod
+# ports after service translation: Harbor core's Service port 80 is 8080 here.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: harbor-scanner-grype
+  namespace: harbor
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: harbor-scanner-grype
+  policyTypes:
+    - Ingress
+    - Egress
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels: { app: harbor, component: core }
+        - podSelector:
+            matchLabels: { app: harbor, component: jobservice }
+      ports:
+        - { protocol: TCP, port: 8080 }
+  egress:
+    # kube-dns
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: kube-system
+          podSelector:
+            matchLabels:
+              k8s-app: kube-dns
+      ports:
+        - { protocol: UDP, port: 53 }
+        - { protocol: TCP, port: 53 }
+    # Harbor core, the internal registry address the scans pull through
+    - to:
+        - podSelector:
+            matchLabels: { app: harbor, component: core }
+      ports:
+        - { protocol: TCP, port: 8080 }
+    # internet (vulnerability database), no private ranges
+    - to:
+        - ipBlock:
+            cidr: 0.0.0.0/0
+            except:
+              - 10.0.0.0/8
+              - 172.16.0.0/12
+              - 192.168.0.0/16
+              - 100.64.0.0/10
+              - 169.254.0.0/16
+              - 127.0.0.0/8
+      ports:
+        - { protocol: TCP, port: 443 }
