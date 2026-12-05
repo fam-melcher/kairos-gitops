@@ -65,7 +65,9 @@ A confidential OIDC client `harbor` in the realm, created through the admin API
 (it is not in git, ADR 0023):
 
 - Redirect URI `https://harbor.k8s-prod.home.fam-melcher.net/c/oidc/callback`.
-- Scopes `openid profile email groups`.
+- Harbor requests the scopes `openid profile email`. The realm has no `groups`
+  scope, and Keycloak rejects unknown scopes; the client's own mapper adds the
+  claim.
 - A group-membership mapper that writes the claim `groups` with plain group
   names, **without** the leading `/` (Harbor compares names literally).
 - Members of `harbor-admins` become Harbor administrators. Everyone else who logs
