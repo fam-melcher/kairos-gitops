@@ -101,12 +101,13 @@ spec:
               echo "schedule: garbage collection, weekly Sunday 04:00"
               gc_want='{"schedule": {"type": "Custom", "cron": "0 0 4 * * 0"},
                         "parameters": {"delete_untagged": false, "dry_run": false, "workers": 1}}'
-              # job_parameters comes back as a JSON-encoded string.
+              # job_parameters comes back as a JSON-encoded string, without
+              # dry_run when it is false.
               if ! api GET /system/gc/schedule | jq -e --argjson w "$gc_want" '
                    (.schedule.type == $w.schedule.type) and
                    (.schedule.cron == $w.schedule.cron) and
                    (((.job_parameters // "{}") | fromjson? // {})
-                     | {delete_untagged, dry_run, workers}) == $w.parameters
+                     | {delete_untagged, dry_run: (.dry_run // false), workers}) == $w.parameters
                  ' > /dev/null; then
                 api PUT /system/gc/schedule -d "$gc_want" > /dev/null
               fi
