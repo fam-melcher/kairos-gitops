@@ -123,7 +123,7 @@ spec:
                   oidc_endpoint: $endpoint,
                   oidc_client_id: "harbor",
                   oidc_client_secret: $secret,
-                  oidc_scope: "openid,profile,email,groups",
+                  oidc_scope: "openid,profile,email",
                   oidc_groups_claim: "groups",
                   oidc_admin_group: "harbor-admins",
                   oidc_user_claim: "preferred_username",
