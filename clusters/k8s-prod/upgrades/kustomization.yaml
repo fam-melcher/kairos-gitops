@@ -7,4 +7,4 @@ resources:
   # replaced nodes are upgraded too. The next round replaces it: a new file and
   # object name carrying the target version, never an edit of the old one.
   # Never replace it while a round is still running. See ADR 0018.
-  - hadron-prod-v0-6-3-k3s-v1-35-10.yaml
+  - hadron-v0-6-3-amd64-kairos-v4-8-0-k3s-v1-35-10-k3s1.yaml
