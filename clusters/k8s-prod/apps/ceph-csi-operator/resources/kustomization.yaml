@@ -1,0 +1,32 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+# Upstream's all-in-one install.yaml; the sibling install-openshift.yaml needs a
+# SecurityContextConstraints CRD that k3s lacks.
+resources:
+  - https://raw.githubusercontent.com/ceph/ceph-csi-operator/v1.1.0/deploy/all-in-one/install.yaml
+
+# Pod Security (ADR 0025): the namespace is privileged because the RBD node
+# plugin runs here with host access; the operator itself meets restricted.
+patches:
+  - target:
+      kind: Namespace
+      name: ceph-csi-operator-system
+    patch: |-
+      - op: add
+        path: /metadata/labels/pod-security.kubernetes.io~1enforce
+        value: privileged
+      - op: add
+        path: /metadata/labels/pod-security.kubernetes.io~1audit
+        value: privileged
+      - op: add
+        path: /metadata/labels/pod-security.kubernetes.io~1warn
+        value: privileged
+  - target:
+      kind: Deployment
+      name: ceph-csi-operator-controller-manager
+    patch: |-
+      - op: add
+        path: /spec/template/spec/securityContext/seccompProfile
+        value:
+          type: RuntimeDefault
