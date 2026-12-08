@@ -10,6 +10,7 @@ resources:
   - apps/argocd
   - apps/metallb
   - apps/metallb-config
+  - apps/cilium
   - apps/envoy-gateway
   - apps/gateway
   - apps/ceph-csi-operator
