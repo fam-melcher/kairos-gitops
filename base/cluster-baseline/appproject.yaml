@@ -1,0 +1,19 @@
+apiVersion: argoproj.io/v1alpha1
+kind: AppProject
+metadata:
+  name: cluster-baseline
+  namespace: argocd
+spec:
+  description: Settings on objects Kubernetes creates itself. ServiceAccounts only.
+  sourceRepos:
+    - https://github.com/fam-melcher/kairos-gitops
+  destinations:
+    - server: https://kubernetes.default.svc
+      namespace: default
+    - server: https://kubernetes.default.svc
+      namespace: kube-node-lease
+    - server: https://kubernetes.default.svc
+      namespace: kube-public
+  namespaceResourceWhitelist:
+    - group: ""
+      kind: ServiceAccount
