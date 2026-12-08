@@ -16,8 +16,11 @@ snapshot restore can be undone from a shell on the servers.
 - k3s keeps its CNI plugins in `/var/lib/rancher/k3s/data/cni` and the CNI
   configuration in `/var/lib/rancher/k3s/agent/etc/cni/net.d`; both are
   persistent on Kairos. Flannel's configuration there is `10-flannel.conflist`.
-- `flannel-backend`, `disable-network-policy` and `disable-kube-proxy` must
-  match on every server, so they change on all servers at once.
+- `flannel-backend` and `disable-network-policy` are in k3s' critical
+  configuration, which a server joining the embedded etcd compares against the
+  cluster (`CriticalControlArgs`, `pkg/daemons/config/types.go`;
+  `compareConfig`, `pkg/cluster/bootstrap.go`). `disable-kube-proxy` is not
+  compared, but is set on every server all the same.
 - The pod CIDR stays 10.42.0.0/16; each node keeps the /24 k3s assigned to it
   (`kubectl get nodes -o custom-columns=N:.metadata.name,CIDR:.spec.podCIDR`).
 - The servers share one L2 segment, which native routing needs.
@@ -29,11 +32,12 @@ snapshot restore can be undone from a shell on the servers.
 - The `cilium` Argo CD application is merged but not yet listed in
   `clusters/k8s-prod/kustomization.yaml`.
 - Render the manifests on the workstation from exactly the chart version and
-  values in git, and keep the file for step 4:
+  values the application uses, and keep the file for step 4. The script reads
+  both from `clusters/k8s-prod/apps/cilium/version-patch.yaml` and needs
+  `kustomize`, `yq`, `helm` and the repo `helm repo add cilium https://helm.cilium.io`:
 
   ```sh
-  helm template cilium cilium/cilium --version <chart version from git> \
-    --namespace kube-system -f <values file from git> > cilium.yaml
+  scripts/render-cilium.sh > cilium.yaml
   ```
 
 - Install the `cilium` CLI on the workstation, same minor version as the chart.
@@ -102,8 +106,11 @@ cilium status --wait
 
 Expect the agents on all three nodes and the operator to be ready, and all
 nodes `Ready` within a few minutes. On a server,
-`ls /var/lib/rancher/k3s/agent/etc/cni/net.d` shows `05-cilium.conflist`; Cilium
-removes the Flannel configuration because it owns the CNI directory.
+`ls /var/lib/rancher/k3s/agent/etc/cni/net.d` shows `05-cilium.conflist`;
+`cni.exclusive` makes Cilium rename the Flannel configuration to
+`10-flannel.conflist.cilium_bak`, it does not delete it. The Hubble
+certificates come from a one-shot certgen Job, so the Hubble pods start once it
+has completed.
 
 ## 5. Reboot each server once
 
@@ -141,7 +148,9 @@ few minutes to reattach their volumes.
 Add `apps/cilium` to `clusters/k8s-prod/kustomization.yaml` and merge. The
 application must turn Synced and Healthy without changing a running object.
 A diff means the values in git differ from what step 4 applied: stop and
-compare before syncing.
+compare before syncing. The Hubble certificates are no part of the diff: the
+Job creates them at runtime, the chart's default method would draw new ones on
+every render.
 
 ## 8. Check
 
@@ -169,7 +178,8 @@ After step 4:
 
 1. `kubectl delete -f cilium.yaml`.
 2. On every server delete `97-cilium.yaml` and
-   `/var/lib/rancher/k3s/agent/etc/cni/net.d/05-cilium.conflist`.
+   `/var/lib/rancher/k3s/agent/etc/cni/net.d/05-cilium.conflist` and
+   `10-flannel.conflist.cilium_bak`.
 3. Stop all three k3s, start all three.
 4. Reboot each server once, as in step 5, to remove Cilium's eBPF programs and
    interfaces, then restart the pods as in step 6.
