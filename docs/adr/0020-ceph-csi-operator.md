@@ -266,7 +266,8 @@ them. Do it in a planned window, not on a Renovate-driven schedule: the chart
 works until v3.19, so the work is not urgent, but it should be finished before
 v3.19 ships.
 
-Concrete shape:
+Concrete shape (ADR 0025 later wrapped `install.yaml` in a local Kustomization, to
+patch it; the version now sits in its URL):
 
 1. New Application `ceph-csi-operator`: source
    `https://github.com/ceph/ceph-csi-operator`, `path: deploy/all-in-one`,
