@@ -134,6 +134,14 @@
     },
     {
       customType: "regex",
+      managerFilePatterns: ["/^clusters/[^/]+/apps/cilium/version-patch\\.yaml$/"],
+      matchStrings: ["targetRevision: \"?(?<currentValue>v?\\d[^\"\\s]*)\"?"],
+      depNameTemplate: "cilium",
+      datasourceTemplate: "helm",
+      registryUrlTemplate: "https://helm.cilium.io",
+    },
+    {
+      customType: "regex",
       managerFilePatterns: ["/^clusters/[^/]+/apps/harbor/version-patch\\.yaml$/"],
       matchStrings: ["targetRevision: \"?(?<currentValue>v?\\d[^\"\\s]*)\"?"],
       depNameTemplate: "harbor",
@@ -251,6 +259,8 @@
       matchDepNames: [
         "argoproj/argo-cd",
         "cert-manager",
+        // The network of every pod (ADR 0028).
+        "cilium",
         "keycloak/keycloak-k8s-resources",
         "cloudnative-pg/cloudnative-pg",
         // Reboots nodes and ships CRDs (ADR 0012/0014); the storage driver.

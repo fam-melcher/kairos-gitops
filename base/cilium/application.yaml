@@ -1,0 +1,30 @@
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: cilium
+  namespace: argocd
+  finalizers:
+    - resources-finalizer.argocd.argoproj.io
+spec:
+  # Own project: installs cluster-scoped RBAC the chart authors (ADR 0013,
+  # ADR 0028).
+  project: cilium
+  source:
+    repoURL: https://helm.cilium.io
+    chart: cilium
+    # targetRevision and helm.values intentionally absent — supplied per
+    # cluster by clusters/<name>/apps/cilium/version-patch.yaml (the API
+    # server address differs per cluster, ADR 0010).
+    helm:
+      releaseName: cilium
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: kube-system
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      # Adopts the objects the migration applied with `kubectl apply
+      # --server-side` without field-ownership conflicts (runbook step 7).
+      - ServerSideApply=true
