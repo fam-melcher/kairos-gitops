@@ -46,8 +46,9 @@ Not done:
   that NodeOp changes anyway, rather than costing a reboot round of its own.
 - `AlwaysPullImages` and `request-timeout`: the guide marks both permissive.
   The first ties every pod start to the registry.
-- Secrets encryption: a separate change, because an existing cluster needs the
-  `k3s secrets-encrypt` procedure rather than a flag.
+- Secrets encryption: [ADR 0027](0027-k3s-secrets-encryption.md), because an
+  existing cluster needs the `k3s secrets-encrypt` procedure rather than a
+  flag.
 
 ## Consequences
 
