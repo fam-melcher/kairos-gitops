@@ -5,9 +5,8 @@ metadata:
   labels:
     # The operator runs the upgrade Job, the preflight Pod and the reboot Pod of
     # a NodeOpUpgrade in this namespace: privileged, HostPID, host filesystem
-    # mounted. k3s enforces no restricted PSA baseline today, so these labels
-    # are inert — they are here so that enabling PSA cluster-wide later does not
-    # silently break node upgrades.
+    # mounted. The cluster default is restricted (ADR 0025): these labels are
+    # load-bearing, and node upgrades and NodeOps stop without them.
     pod-security.kubernetes.io/enforce: privileged
     pod-security.kubernetes.io/audit: privileged
     pod-security.kubernetes.io/warn: privileged
