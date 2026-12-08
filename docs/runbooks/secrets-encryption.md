@@ -36,22 +36,27 @@ together.
 gives full access to the cluster.** Keep it on an admin workstation, outside
 any cloud-synced folder, on an encrypted disk.
 
-On S1, note the checksums:
+On S1, look up the snapshot's exact file name (k3s appends the node name and a
+timestamp) and note the checksums. The directory is readable only by root, so
+a glob in your own shell would stay literal; use the full name:
 
 ```sh
-sudo sha256sum /var/lib/rancher/k3s/server/db/snapshots/pre-secrets-encryption-* /var/lib/rancher/k3s/server/token
+sudo k3s etcd-snapshot ls
+sudo sh -c 'cd /var/lib/rancher/k3s/server && sha256sum db/snapshots/<file> token'
 ```
 
 Workstation, in a new directory:
 
 ```sh
-mkdir -m 700 pre-secrets-encryption && cd pre-secrets-encryption
-ssh <S1> 'sudo cat /var/lib/rancher/k3s/server/db/snapshots/pre-secrets-encryption-<date>*' > snapshot
-ssh <S1> 'sudo cat /var/lib/rancher/k3s/server/token' > token
-chmod 600 snapshot token
-sha256sum snapshot token > SHA256SUMS && chmod 600 SHA256SUMS
-cat SHA256SUMS
+umask 077
+mkdir pre-secrets-encryption && cd pre-secrets-encryption
+ssh <S1> "sudo sh -c 'cat /var/lib/rancher/k3s/server/db/snapshots/<file>'" > snapshot
+ssh <S1> "sudo sh -c 'cat /var/lib/rancher/k3s/server/token'" > token
+sha256sum snapshot token > SHA256SUMS
+ls -la; cat SHA256SUMS
 ```
+
+`umask 077` makes the directory 700 and the files 600.
 
 The two sums must match the ones from S1, and the snapshot must not be empty.
 Do not go on to step 3 otherwise. Step 14 deletes this copy.
@@ -109,19 +114,55 @@ so its marker, stays the same:
   more way to pass: some control-plane node carries the annotation
   `k3s.io/encryption-config-hash`. Only a server that started with the flag
   has it, and after step 5 that is S1. Anything else is refused.
+- `k3s kubectl` needs more than the preflight's 128Mi default.
 
-  ```sh
-  url=$(sed -n 's/^server: *//p' /host/etc/rancher/k3s/config.yaml /host/etc/rancher/k3s/config.yaml.d/*.yaml 2>/dev/null | tr -d "\"'" | head -n 1)
-  [ -n "$url" ] || { echo "no server to ask" >&2; exit 1; }
-  # The pod has its own network namespace, so ask through the join address.
-  chroot /host k3s kubectl --server "$url" get nodes -l node-role.kubernetes.io/control-plane=true \
-    -o jsonpath='{.items[*].metadata.annotations.k3s\.io/encryption-config-hash}' | grep -q . && exit 0
-  echo "no server has started with secrets encryption yet" >&2
-  exit 1
-  ```
+```yaml
+  nodeSelector:
+    matchLabels:
+      node-role.kubernetes.io/control-plane: "true"
+  preflightResources:
+    requests:
+      cpu: 200m
+      memory: 256Mi
+    limits:
+      cpu: 200m
+      memory: 256Mi
+  # Pass only on positive proof that `enable` ran: its configuration on this
+  # node, or a server that has started with the flag.
+  preflight:
+    command:
+      - sh
+      - -c
+      - |
+        f=/host/oem/96-k3s-secrets-encryption.yaml
+        if [ -e "$f" ]; then
+          if grep -qxF '# k3s-secrets-encryption v1' "$f"; then
+            echo "96-k3s-secrets-encryption.yaml already at v1" > /dev/termination-log
+            exit 0
+          fi
+          echo "$f exists without the k3s-secrets-encryption v1 marker; refusing to overwrite" >&2
+          exit 1
+        fi
+        if [ -s /host/var/lib/rancher/k3s/server/cred/encryption-config.json ]; then
+          exit 0
+        fi
+        # The pod has its own network namespace; ask the API server through
+        # its Service address, which is in the server certificate.
+        ann=$(chroot /host k3s kubectl \
+          --server "https://${KUBERNETES_SERVICE_HOST}:${KUBERNETES_SERVICE_PORT}" \
+          get nodes -l node-role.kubernetes.io/control-plane=true \
+          -o jsonpath='{.items[*].metadata.annotations.k3s\.io/encryption-config-hash}') || exit 1
+        if [ -n "$ann" ]; then
+          exit 0
+        fi
+        echo "no server has started with secrets encryption yet" >&2
+        exit 1
+```
 
-  `k3s kubectl` needs more than the preflight's 128Mi default; set
-  `preflightResources` to 256Mi.
+Only the marker branch may write to `/dev/termination-log`: when the preflight
+succeeds, the operator treats any text there as "skip this node"
+(`advancePreflight`, `nodeop_controller.go:2034`–`:2051`), so anything else
+written there would mark a node done without the flag.
 
 Why editing the object is enough, in kairos-operator v0.4.0
 (`internal/controller/nodeop_controller.go`): the controller watches NodeOp
@@ -191,7 +232,9 @@ sudo systemctl restart k3s
 kubectl get nodes        # workstation, until the node is Ready
 ```
 
-A plain restart is enough; no drain, pods keep running.
+A plain restart is enough; no drain, pods keep running. `k3s.service` is
+`Type=notify` and reports ready only once etcd and the API server are up, so
+`systemctl restart` returns when the server is serving again.
 
 ## 10. Rewrite every Secret once
 
@@ -202,9 +245,9 @@ unencrypted. Rewrite all of them now that every server encrypts. Workstation:
 kubectl get secrets -A -o json | kubectl replace -f -
 ```
 
-A `conflict` error means a controller changed that Secret meanwhile, which
+A `Conflict` error means a controller changed that Secret meanwhile, which
 already stored it encrypted; run the command again until it ends without
-errors.
+errors. Any other error: stop and find out why before going on.
 
 ## 11. Check encryption is on
 
@@ -250,18 +293,19 @@ sudo grep -a -c '<value printed above>' /var/lib/rancher/k3s/server/db/etcd/memb
 Expect `0`.
 
 Optional, per key and authoritative: an `etcdctl` from the etcd v3.6 release
-(k3s v1.36 embeds etcd 3.6), copied to `/tmp` on S1 and run read-only:
+(k3s v1.36 embeds etcd 3.6), copied to `/usr/local/bin` on S1 (`/tmp` is
+mounted `noexec`) and run read-only:
 
 ```sh
 d=/var/lib/rancher/k3s/server/tls/etcd
-sudo /tmp/etcdctl --endpoints https://127.0.0.1:2379 \
+sudo /usr/local/bin/etcdctl --endpoints https://127.0.0.1:2379 \
   --cacert $d/server-ca.crt --cert $d/client.crt --key $d/client.key \
   get /registry/secrets/default/encryption-canary --print-value-only | head -c 48; echo
 ```
 
 Expect it to start with `k8s:enc:secretbox:v1:secretboxkey-`. Then
-`kubectl -n default delete secret encryption-canary`, and remove
-`/tmp/etcdctl`.
+`kubectl -n default delete secret encryption-canary`, and
+`sudo rm /usr/local/bin/etcdctl`.
 
 ## 13. Clear old plaintext from the datastore
 
@@ -270,6 +314,15 @@ stay in etcd until the API server compacts them (every few minutes) and on
 disk until etcd is defragmented, which k3s does when it starts. Wait at least
 15 minutes after step 10, then restart the servers once more, one at a time as
 in step 9.
+
+Defragmenting rewrites only `member/snap/db`. etcd's write-ahead log keeps the
+plaintext writes until its segment files rotate out (64 MB each, five kept;
+a few hours here). Snapshots do not contain the log, but the disk of each
+server is only clean once its oldest log file is newer than step 10:
+
+```sh
+sudo ls -l --time-style=full-iso /var/lib/rancher/k3s/server/db/etcd/member/wal
+```
 
 ## 14. Remove the plaintext snapshots
 
@@ -286,6 +339,10 @@ sudo k3s etcd-snapshot delete <name>
 ```
 
 ## Rolling back
+
+First remove `k3s-secrets-encryption.yaml` from
+`clusters/k8s-prod/node-ops/kustomization.yaml`, so the NodeOp reaches no
+further server while you roll back.
 
 Before step 8 nothing is encrypted. The flag with a key-less configuration
 changes nothing; removing it again needs a superseding NodeOp that deletes the
