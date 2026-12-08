@@ -60,3 +60,18 @@ spec:
   bootstrapAdmin:
     user:
       secret: keycloak-bootstrap-admin
+  # Pod Security restricted (ADR 0025). The CR has no securityContext field;
+  # the operator uses this template as the base and keeps both settings.
+  unsupported:
+    podTemplate:
+      spec:
+        securityContext:
+          runAsNonRoot: true
+          seccompProfile:
+            type: RuntimeDefault
+        containers:
+          - name: keycloak
+            securityContext:
+              allowPrivilegeEscalation: false
+              capabilities:
+                drop: [ALL]

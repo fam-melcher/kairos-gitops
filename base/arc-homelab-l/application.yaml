@@ -25,6 +25,19 @@ spec:
         controllerServiceAccount:
           namespace: arc-system
           name: arc-controller
+        # Listener pod runs in arc-system; Pod Security restricted (ADR 0025).
+        listenerTemplate:
+          spec:
+            securityContext:
+              runAsNonRoot: true
+              seccompProfile:
+                type: RuntimeDefault
+            containers:
+              - name: listener
+                securityContext:
+                  allowPrivilegeEscalation: false
+                  capabilities:
+                    drop: [ALL]
         template:
           spec:
             automountServiceAccountToken: false
