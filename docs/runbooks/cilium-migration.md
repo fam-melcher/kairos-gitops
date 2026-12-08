@@ -1,7 +1,7 @@
 # Runbook: switch the CNI from Flannel to Cilium
 
 Implements [ADR 0028](../adr/0028-cilium-as-cni.md). One maintenance window;
-every service is down from step 3 until step 6. Run the steps in order and
+every service is down from step 3 until step 5. Run the steps in order and
 stop at any check that does not match.
 
 S1, S2, S3 are the three servers; S1 is the one you take the snapshot on.
@@ -13,9 +13,15 @@ snapshot restore can be undone from a shell on the servers.
 
 ## Facts this runbook relies on
 
-- k3s keeps its CNI plugins in `/var/lib/rancher/k3s/data/cni` and the CNI
-  configuration in `/var/lib/rancher/k3s/agent/etc/cni/net.d`; both are
-  persistent on Kairos. Flannel's configuration there is `10-flannel.conflist`.
+- With `flannel-backend: none` k3s no longer sets containerd's CNI
+  directories, so containerd uses `/opt/cni/bin` and `/etc/cni/net.d`, the
+  chart's defaults; both are persistent on Kairos. With Flannel, k3s writes
+  its `10-flannel.conflist` to `/var/lib/rancher/k3s/agent/etc/cni/net.d` and
+  rewrites it when Flannel is back.
+- Every node is a server. Cilium's agents reach the API server on their own
+  node (`127.0.0.1:6443`), so they do not depend on the control-plane VIP.
+- The k3s serving certificate includes the node addresses, so the workstation's
+  kubeconfig CA also validates `https://<S1>:6443`.
 - `flannel-backend` and `disable-network-policy` are in k3s' critical
   configuration, which a server joining the embedded etcd compares against the
   cluster (`CriticalControlArgs`, `pkg/daemons/config/types.go`;
@@ -33,16 +39,16 @@ snapshot restore can be undone from a shell on the servers.
   `clusters/k8s-prod/kustomization.yaml`.
 - Render the manifests on the workstation from exactly the chart version and
   values the application uses, and keep the file for step 4. The script reads
-  both from `clusters/k8s-prod/apps/cilium/version-patch.yaml` and needs
-  `kustomize`, `yq`, `helm` and the repo `helm repo add cilium https://helm.cilium.io`:
+  both from `clusters/k8s-prod/apps/cilium/version-patch.yaml`:
 
   ```sh
   scripts/render-cilium.sh > cilium.yaml
   ```
 
-- Install the `cilium` CLI on the workstation, same minor version as the chart.
+- Requirements on the workstation: `kubectl`, `helm`, `kustomize`, `yq`
+  (mikefarah), `jq` and the `cilium` CLI, same minor version as the chart.
 - All nodes Ready, all Argo CD applications Synced and Healthy.
-- Argo CD loses its own network in step 3 and returns after step 6; do not
+- Argo CD loses its own network in step 3 and returns after step 5; do not
   sync anything by hand during the window.
 
 ## 1. Snapshot
@@ -73,6 +79,7 @@ encrypted disk outside any cloud-synced folder.
 On S1, S2 and S3:
 
 ```sh
+sudo mkdir -p /etc/rancher/k3s/config.yaml.d
 sudo tee /etc/rancher/k3s/config.yaml.d/97-cilium.yaml >/dev/null <<'EOF'
 flannel-backend: none
 disable-network-policy: true
@@ -82,79 +89,74 @@ EOF
 
 Nothing changes until k3s restarts.
 
-## 3. Restart k3s on every server at once
+## 3. Reboot all three servers
 
-Stop all three, then start all three:
+Reboot S1, S2 and S3 together. The reboot clears `flannel.1`, `cni0` and
+kube-proxy's rules, and every pod gets a fresh sandbox when its node returns.
 
 ```sh
-sudo systemctl stop k3s     # on S1, S2, S3
-sudo systemctl start k3s    # on S1, S2, S3, right after the last stop
+ssh <node> sudo reboot    # on S1, S2, S3
 ```
 
-Check from the workstation: the API answers through the VIP and all nodes
-are `NotReady` (no CNI yet). `sudo journalctl -u k3s -b` shows no
-"critical configuration value mismatch".
+When k3s is up again, on each server:
+`sudo grep -n cni /var/lib/rancher/k3s/agent/etc/containerd/config.toml` finds
+no `cni` section, and `sudo journalctl -u k3s -b` shows no "critical
+configuration mismatched". The nodes are `NotReady` (no CNI yet) and the VIP
+may not answer: kube-vip's pods need the pod network.
 
 If a server does not come back: its drop-in differs. Compare the three files.
 
 ## 4. Install Cilium
 
+Apply from the workstation against one server directly, not through the VIP:
+
 ```sh
-kubectl apply --server-side -f cilium.yaml
+kubectl --server https://<S1>:6443 apply --server-side \
+  --field-manager=argocd-controller -f cilium.yaml
 cilium status --wait
 ```
 
-Expect the agents on all three nodes and the operator to be ready, and all
-nodes `Ready` within a few minutes. On a server,
-`ls /var/lib/rancher/k3s/agent/etc/cni/net.d` shows `05-cilium.conflist`;
-`cni.exclusive` makes Cilium rename the Flannel configuration to
-`10-flannel.conflist.cilium_bak`, it does not delete it. The Hubble
-certificates come from a one-shot certgen Job, so the Hubble pods start once it
-has completed.
+The field manager is the one Argo CD uses, so it takes over the objects
+without ownership conflicts in step 6. Expect the agents on all three nodes
+and the operator to be ready, and all nodes `Ready` within a few minutes. On a
+server, `ls /etc/cni/net.d` shows `05-cilium.conflist`. Then kube-vip elects a
+leader and the VIP answers again, which also shows that the cluster survives a
+cold start. The Hubble certificates come from a one-shot certgen Job, so the
+Hubble pods start once it has completed.
 
-## 5. Reboot each server once
+## 5. Wait for the workloads
 
-The reboot clears Flannel's interfaces (`flannel.1`, `cni0`) and the
-iptables rules kube-proxy left behind. One server at a time:
+Wait until all pods are Running (`kubectl get pods -A | grep -v Running`
+shows only Completed ones). CloudNativePG pods may take a few minutes to
+reattach their volumes. Argo CD returns by itself.
 
-```sh
-kubectl drain <node> --ignore-daemonsets --delete-emptydir-data
-ssh <node> sudo reboot
-# wait until the node is Ready and `cilium status` is green
-kubectl uncordon <node>
-```
+## 6. Hand Cilium to Argo CD
 
-Afterwards on each server: `ip link show flannel.1` fails, `ip route` shows
-routes to the other nodes' pod /24s via their node address, and
-`sudo iptables-save | grep -c KUBE-SVC` is 0.
-
-## 6. Restart the remaining pods
-
-Pods that were not drained in step 5 still have Flannel interfaces. Restart
-every pod that is not on the host network:
+Before adding `apps/cilium`, both of these must show nothing:
 
 ```sh
-kubectl get pods -A -o json \
-  | jq -r '.items[] | select(.spec.hostNetwork != true)
-           | "\(.metadata.namespace) \(.metadata.name)"' \
-  | while read ns name; do kubectl -n "$ns" delete pod "$name" --wait=false; done
+scripts/render-cilium.sh | diff - cilium.yaml
+kubectl --server https://<S1>:6443 diff --server-side \
+  --field-manager=argocd-controller -f cilium.yaml
 ```
 
-Wait until no pod is Pending or crashlooping. CloudNativePG pods may take a
-few minutes to reattach their volumes.
+A difference means git differs from what step 4 applied: stop and compare.
+Then add `apps/cilium` to `clusters/k8s-prod/kustomization.yaml` and merge. The
+application starts OutOfSync only for the tracking annotation; auto-sync adds
+that metadata and changes nothing else. The Hubble certificates are no part of
+the diff: the Job creates them at runtime, the chart's default method would
+draw new ones on every render. If the certgen Job stays OutOfSync, add the
+annotation `argocd.argoproj.io/compare-options: ServerSideDiff=true` to the
+Application.
 
-## 7. Hand Cilium to Argo CD
+## 7. Check
 
-Add `apps/cilium` to `clusters/k8s-prod/kustomization.yaml` and merge. The
-application must turn Synced and Healthy without changing a running object.
-A diff means the values in git differ from what step 4 applied: stop and
-compare before syncing. The Hubble certificates are no part of the diff: the
-Job creates them at runtime, the chart's default method would draw new ones on
-every render.
-
-## 8. Check
-
-- `cilium status`: all green, kube-proxy replacement active.
+- `cilium status`: all green, `KubeProxyReplacement: True`, and
+  `Cluster Pods: N/N managed by Cilium`.
+- On each server: `ip link show flannel.1` fails, `ip route` shows routes to
+  the other nodes' pod /24s via their node address, and
+  `sudo nft list ruleset | grep -c KUBE-SVC` is 0 (if `nft` is missing, skip
+  this check).
 - `cilium connectivity test`. It creates its own namespace; label it
   `pod-security.kubernetes.io/enforce=privileged` first, delete it afterwards.
 - DNS from a pod, a Service from another node, the LoadBalancer address of the
@@ -164,25 +166,29 @@ every render.
 - Existing NetworkPolicies still apply: a pod outside an allowed namespace is
   refused. `hubble observe --verdict DROPPED` shows only expected drops.
 
-## 9. Make the settings declarative
+## 8. Make the settings declarative
 
 Merge the NodeOp that writes `97-cilium.yaml` through `/oem` (ADR 0016). The
 values now match on every server, so its rolling reboot is safe.
 
 ## Rolling back
 
-Before step 4: on every server delete `97-cilium.yaml`, then stop all three
-k3s and start all three. Flannel comes back as before.
+Before step 4: on every server delete `97-cilium.yaml`, then reboot all
+three. Flannel comes back as before.
 
 After step 4:
 
-1. `kubectl delete -f cilium.yaml`.
-2. On every server delete `97-cilium.yaml` and
-   `/var/lib/rancher/k3s/agent/etc/cni/net.d/05-cilium.conflist` and
-   `10-flannel.conflist.cilium_bak`.
-3. Stop all three k3s, start all three.
-4. Reboot each server once, as in step 5, to remove Cilium's eBPF programs and
-   interfaces, then restart the pods as in step 6.
+1. If `apps/cilium` is already in `clusters/k8s-prod/kustomization.yaml`,
+   remove it and merge first. The application's finalizer deletes its
+   objects, which removes the network; that is intended here.
+2. `kubectl --server https://<S1>:6443 delete -f cilium.yaml`, then
+   `kubectl delete ns cilium-secrets`, then
+   `kubectl -n kube-system delete secret hubble-server-certs hubble-relay-client-certs hubble-ui-client-certs cilium-ca`
+   (the certgen Job's runtime Secrets; ignore the ones that do not exist) and
+   delete the CRDs the operator created: `kubectl get crd -o name | grep cilium.io`.
+3. On every server delete `97-cilium.yaml` and `/etc/cni/net.d/05-cilium.conflist`.
+4. Reboot all three servers, which also removes Cilium's eBPF programs and
+   interfaces.
 
 Last resort: restore the snapshot from step 1 with k3s'
 `server --cluster-reset --cluster-reset-restore-path=<snapshot>` procedure,

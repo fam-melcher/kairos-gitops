@@ -10,7 +10,10 @@ spec:
       # scripts/render-cilium.sh feeds these exact values to `helm template`
       # for the migration (docs/runbooks/cilium-migration.md).
       values: |
-        k8sServiceHost: 192.168.30.2
+        # Every node is a server: each agent talks to its own API server, so
+        # it does not depend on the VIP, which kube-vip serves from pods that
+        # need Cilium's Service routing.
+        k8sServiceHost: 127.0.0.1
         k8sServicePort: 6443
         kubeProxyReplacement: true
 
@@ -20,11 +23,9 @@ spec:
         ipam:
           mode: kubernetes
 
-        # k3s keeps its CNI plugins and configuration here, not in the
-        # chart's /opt/cni/bin and /etc/cni/net.d.
-        cni:
-          binPath: /var/lib/rancher/k3s/data/cni
-          confPath: /var/lib/rancher/k3s/agent/etc/cni/net.d
+        devices: eno1
+        bpf:
+          masquerade: true
 
         # MetalLB keeps the LoadBalancer addresses (ADR 0028).
         enableLBIPAM: false
