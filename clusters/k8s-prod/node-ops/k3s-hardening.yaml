@@ -67,6 +67,24 @@ spec:
                   omitStages:
                     - RequestReceived
                   rules:
+                    # Noise that would crowd out the rest within a day.
+                    - level: None
+                      nonResourceURLs: ["/healthz*", "/readyz*", "/livez*", "/version", "/metrics"]
+                    - level: None
+                      resources:
+                        - group: coordination.k8s.io
+                          resources: ["leases"]
+                        - group: ""
+                          resources: ["events"]
+                        - group: events.k8s.io
+                          resources: ["events"]
+                    - level: None
+                      verbs: ["get", "list", "watch"]
+                      userGroups: ["system:nodes"]
+                    - level: None
+                      verbs: ["get", "list", "watch"]
+                      users: ["system:kube-controller-manager", "system:kube-scheduler", "system:apiserver"]
+                    # Everything else, including reads by service accounts and people.
                     - level: Metadata
               - path: /etc/rancher/k3s/config.yaml.d/94-hardening.yaml
                 permissions: 0600
