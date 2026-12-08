@@ -27,10 +27,34 @@ server. All nodes Ready, nothing crashlooping in `kube-system`.
 
 ## 2. Snapshot
 
-Take an etcd snapshot on S1 and copy it off the node, as in
-[etcd-snapshot.md](etcd-snapshot.md), with `--name pre-secrets-encryption-$(date +%F)`.
-This is the way back if anything below goes wrong. Like every snapshot from
-before step 13, it may hold Secrets unencrypted; step 14 removes it.
+Take an etcd snapshot on S1, as in [etcd-snapshot.md](etcd-snapshot.md), with
+`--name pre-secrets-encryption-$(date +%F)`. This is the way back if anything
+below goes wrong. Restoring it also needs the server token, so keep both
+together.
+
+**This copy holds every Secret of the cluster unencrypted and, with the token,
+gives full access to the cluster.** Keep it on an admin workstation, outside
+any cloud-synced folder, on an encrypted disk.
+
+On S1, note the checksums:
+
+```sh
+sudo sha256sum /var/lib/rancher/k3s/server/db/snapshots/pre-secrets-encryption-* /var/lib/rancher/k3s/server/token
+```
+
+Workstation, in a new directory:
+
+```sh
+mkdir -m 700 pre-secrets-encryption && cd pre-secrets-encryption
+ssh <S1> 'sudo cat /var/lib/rancher/k3s/server/db/snapshots/pre-secrets-encryption-<date>*' > snapshot
+ssh <S1> 'sudo cat /var/lib/rancher/k3s/server/token' > token
+chmod 600 snapshot token
+sha256sum snapshot token > SHA256SUMS && chmod 600 SHA256SUMS
+cat SHA256SUMS
+```
+
+The two sums must match the ones from S1, and the snapshot must not be empty.
+Do not go on to step 3 otherwise. Step 14 deletes this copy.
 
 ## 3. Enable on S1
 
@@ -250,10 +274,11 @@ in step 9.
 ## 14. Remove the plaintext snapshots
 
 Every snapshot taken before step 13 finished may hold Secrets unencrypted.
-Scheduled ones rotate out on their own after the retention period. Remove the
-step 2 snapshot, its off-node copy, and any other on-demand snapshot from
-before that point once the cluster has run for a week without a reason to roll
-back:
+Scheduled ones rotate out on their own after the retention period. Once
+encryption has run for a few days without a reason to roll back, and the
+automatic snapshots since step 13 hold only encrypted Secrets, remove the
+step 2 snapshot, any other on-demand snapshot from before step 13, and the
+workstation copy from step 2 (snapshot, token and `SHA256SUMS`):
 
 ```sh
 sudo k3s etcd-snapshot ls
