@@ -1,0 +1,99 @@
+apiVersion: operator.kairos.io/v1alpha1
+kind: NodeOp
+metadata:
+  name: k3s-hardening
+  namespace: kairos-system
+spec:
+  # API server, controller-manager and kubelet flags; every node is a server.
+  nodeSelector:
+    matchLabels:
+      node-role.kubernetes.io/control-plane: "true"
+  # Pinned by digest: it runs as root with the host's /oem mounted.
+  image: busybox:1.37.0@sha256:a7dbc319b1438115a207e11930dc4bb3e643dcb3ec0bdd694bb36cd8fad289ec
+  # The marker line is the version. A file without it is not ours; fail the
+  # node rather than overwrite it.
+  preflight:
+    command:
+      - sh
+      - -c
+      - |
+        f=/host/oem/94-k3s-hardening.yaml
+        if [ -e "$f" ]; then
+          if grep -qxF '# k3s-hardening v1' "$f"; then
+            echo "94-k3s-hardening.yaml already at v1" > /dev/termination-log
+            exit 0
+          fi
+          echo "$f exists without the k3s-hardening v1 marker; refusing to overwrite" >&2
+          exit 1
+        fi
+        exit 0
+  # k3s hardening guide flags (ADR 0026). The kubelet only checks the kernel
+  # tunables under protect-kernel-defaults, it no longer sets them, so the
+  # sysctl.d file carries them; systemd-sysctl applies it before k3s starts.
+  # "+" appends to the lists from 90-oidc.yaml and 91-pod-security.yaml.
+  command:
+    - sh
+    - -c
+    - |
+      set -e
+      cat > /host/oem/94-k3s-hardening.yaml << 'EOF'
+      #cloud-config
+      # k3s-hardening v1
+      stages:
+        initramfs:
+          - name: "write k3s hardening config"
+            commands:
+              - mkdir -p /etc/rancher/k3s/config.yaml.d /var/lib/rancher/k3s/server/logs
+              - chmod 0700 /var/lib/rancher/k3s/server/logs
+            files:
+              - path: /etc/sysctl.d/90-kubelet.conf
+                permissions: 0644
+                owner: 0
+                group: 0
+                content: |
+                  vm.panic_on_oom=0
+                  vm.overcommit_memory=1
+                  kernel.panic=10
+                  kernel.panic_on_oops=1
+                  kernel.keys.root_maxkeys=1000000
+                  kernel.keys.root_maxbytes=25000000
+              - path: /etc/rancher/k3s/audit-policy.yaml
+                permissions: 0600
+                owner: 0
+                group: 0
+                content: |
+                  apiVersion: audit.k8s.io/v1
+                  kind: Policy
+                  omitStages:
+                    - RequestReceived
+                  rules:
+                    - level: Metadata
+              - path: /etc/rancher/k3s/config.yaml.d/94-hardening.yaml
+                permissions: 0600
+                owner: 0
+                group: 0
+                content: |
+                  protect-kernel-defaults: true
+                  kube-apiserver-arg+:
+                    - audit-policy-file=/etc/rancher/k3s/audit-policy.yaml
+                    - audit-log-path=/var/lib/rancher/k3s/server/logs/audit.log
+                    - audit-log-maxage=30
+                    - audit-log-maxbackup=10
+                    - audit-log-maxsize=100
+                    - service-account-extend-token-expiration=false
+                  kube-controller-manager-arg+:
+                    - terminated-pod-gc-threshold=100
+                  kubelet-arg+:
+                    - streaming-connection-idle-timeout=5m
+                    - tls-cipher-suites=TLS_ECDHE_ECDSA_WITH_AES_256_GCM_SHA384,TLS_ECDHE_RSA_WITH_AES_256_GCM_SHA384,TLS_ECDHE_ECDSA_WITH_AES_128_GCM_SHA256,TLS_ECDHE_RSA_WITH_AES_128_GCM_SHA256,TLS_ECDHE_ECDSA_WITH_CHACHA20_POLY1305,TLS_ECDHE_RSA_WITH_CHACHA20_POLY1305
+                    - pod-max-pids=4096
+      EOF
+      sync
+  hostMountPath: /host
+  cordon: true
+  drainOptions:
+    enabled: true
+  # k3s reads these flags only at start; the reboot applies them.
+  rebootOnSuccess: true
+  concurrency: 1
+  stopOnFailure: true
