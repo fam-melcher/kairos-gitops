@@ -29,7 +29,7 @@ clusters/
         └── <app>/
 docs/
 ├── adr/                    # architecture decisions for this repo
-└── runbooks/               # node upgrade, abort, rollback, etcd snapshot
+└── runbooks/               # node upgrade, abort, rollback, etcd snapshot, secrets encryption
 .github/
 ├── workflows/              # render, nodeop-guard
 ├── scripts/                # the node-operation guards and their self-tests
