@@ -30,9 +30,10 @@ provides the eBPF features Cilium needs.
 - Native routing instead of an overlay: all servers share one L2 segment, so
   Cilium installs direct routes to each node's pod CIDR. No encapsulation, the
   full MTU, and pod addresses stay visible in plain routing tables.
-- Cilium replaces kube-proxy. It reaches the API server through the
-  control-plane VIP, because without kube-proxy the in-cluster Service address
-  only works once Cilium itself runs.
+- Cilium replaces kube-proxy. Each agent talks to the API server on its own
+  node (every node is a server), so Cilium does not depend on the control-plane
+  VIP, whose kube-vip pods in turn need Service routing from Cilium. An
+  agent-only node would need a different setting.
 - IPAM mode `kubernetes`: Cilium uses the pod CIDRs k3s already assigns to the
   nodes, so the pod range does not change.
 - Hubble relay and UI are enabled. The UI gets a route through the Gateway
@@ -50,20 +51,20 @@ provides the eBPF features Cilium needs.
 
 ## The switch
 
-The three k3s settings are critical cluster values: every server must have the
-same, or a server refuses to start. The usual NodeOp pattern, one server at a
+`flannel-backend` and `disable-network-policy` are critical cluster values:
+every server must have the same, or a server joining refuses to start. The usual NodeOp pattern, one server at a
 time, therefore cannot make the switch. It happens in a maintenance window:
 
 1. etcd snapshot, kept off the cluster together with the server token and the
    secrets encryption configuration (ADR 0027), without which the snapshot's
    Secrets cannot be read.
-2. The settings go into a k3s drop-in on every server; all servers stop, then
-   all start.
-3. Cilium is installed from the same chart version and values that Argo CD
-   later manages, then each server reboots once to clear Flannel's interfaces
-   and kube-proxy's iptables rules.
-4. Every pod on the pod network restarts to get a Cilium interface; Argo CD
-   adopts the running Cilium objects.
+2. The settings go into a k3s drop-in on every server; all three servers
+   reboot, which clears Flannel's interfaces and kube-proxy's rules and gives
+   every pod a fresh sandbox.
+3. Cilium is applied from the workstation against one server's address, with
+   the chart version and values that Argo CD later manages; the VIP is not
+   needed.
+4. Argo CD adopts the running Cilium objects.
 
 The steps, checks and rollback live in `docs/runbooks/cilium-migration.md`.
 There is no rehearsal cluster. The cluster is built to be recreated from this
@@ -80,4 +81,8 @@ repository; the snapshot is the faster way back.
   a newly installed server would start with Flannel and not match the others,
   so no server is reinstalled before then. Reboots and upgrades of existing
   servers keep the settings, which are persistent under `/etc/rancher`.
+- kube-vip reaches the API server through the in-cluster Service address. It
+  should get `KUBERNETES_SERVICE_HOST=127.0.0.1` and
+  `KUBERNETES_SERVICE_PORT=6443` in the node installation repository, a
+  separate change.
 - Debugging moves from iptables to `cilium` and `hubble` tooling.
