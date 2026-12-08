@@ -1,0 +1,64 @@
+# Keeps the Cilium network settings of ADR 0028 on every server.
+apiVersion: operator.kairos.io/v1alpha1
+kind: NodeOp
+metadata:
+  name: k3s-cilium
+  namespace: kairos-system
+spec:
+  # Every node is a server; the settings must match on all of them.
+  nodeSelector:
+    matchLabels:
+      node-role.kubernetes.io/control-plane: "true"
+  # Pinned by digest: it runs as root with the host's /oem mounted.
+  image: busybox:1.37.0@sha256:a7dbc319b1438115a207e11930dc4bb3e643dcb3ec0bdd694bb36cd8fad289ec
+  # The marker line is the version. A file without it is not ours; fail the
+  # node rather than overwrite it.
+  preflight:
+    command:
+      - sh
+      - -c
+      - |
+        f=/host/oem/97-k3s-cilium.yaml
+        if [ -e "$f" ]; then
+          if grep -qxF '# k3s-cilium v1' "$f"; then
+            echo "97-k3s-cilium.yaml already at v1" > /dev/termination-log
+            exit 0
+          fi
+          echo "$f exists without the k3s-cilium v1 marker; refusing to overwrite" >&2
+          exit 1
+        fi
+        exit 0
+  # Cilium takes over pod networking, so flannel, the built-in network policy
+  # controller and kube-proxy are switched off. k3s reads them at start.
+  command:
+    - sh
+    - -c
+    - |
+      set -e
+      cat > /host/oem/97-k3s-cilium.yaml << 'EOF'
+      #cloud-config
+      # k3s-cilium v1
+      stages:
+        initramfs:
+          - name: "write k3s cilium config"
+            commands:
+              - mkdir -p /etc/rancher/k3s/config.yaml.d
+            files:
+              - path: /etc/rancher/k3s/config.yaml.d/97-cilium.yaml
+                permissions: 0600
+                owner: 0
+                group: 0
+                content: |
+                  flannel-backend: none
+                  disable-network-policy: true
+                  disable-kube-proxy: true
+      EOF
+      sync
+  hostMountPath: /host
+  cordon: false
+  drainOptions:
+    enabled: false
+  # The servers already run with these values (ADR 0028); the file only keeps them declarative.
+  rebootOnSuccess: false
+  concurrency: 1
+  stopOnFailure: true
