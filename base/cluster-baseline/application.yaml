@@ -1,0 +1,32 @@
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: cluster-baseline
+  namespace: argocd
+  finalizers:
+    - resources-finalizer.argocd.argoproj.io
+spec:
+  # Its own project: it edits objects in namespaces no other app owns (ADR 0013).
+  project: cluster-baseline
+  source:
+    repoURL: https://github.com/fam-melcher/kairos-gitops
+    # path and targetRevision supplied per cluster by
+    # clusters/<name>/apps/cluster-baseline/path-patch.yaml (ADR 0007).
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: default
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    # ADR 0008.
+    retry:
+      limit: 10
+      backoff:
+        duration: 10s
+        factor: 2
+        maxDuration: 3m
+    syncOptions:
+      # The ServiceAccounts already exist; server-side apply makes Argo CD the
+      # owner of the fields it sets and nothing else.
+      - ServerSideApply=true
