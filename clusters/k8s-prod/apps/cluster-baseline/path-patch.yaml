@@ -1,0 +1,9 @@
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: cluster-baseline
+  namespace: argocd
+spec:
+  source:
+    targetRevision: HEAD
+    path: clusters/k8s-prod/apps/cluster-baseline/resources

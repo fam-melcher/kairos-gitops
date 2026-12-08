@@ -30,6 +30,11 @@ guide's flags for k3s v1.29 and newer:
 - Kubelet `streaming-connection-idle-timeout=5m`, the guide's
   `tls-cipher-suites`, and `pod-max-pids=4096` against PID exhaustion.
 
+The `default` ServiceAccounts in `default`, `kube-node-lease` and `kube-public`
+get `automountServiceAccountToken: false` from the `cluster-baseline` app, so a
+pod that names no ServiceAccount gets no API token. That app owns only this
+field on objects Kubernetes creates, and never prunes or deletes them.
+
 List-valued keys use `+`, so they append to the OIDC and Pod Security flags
 instead of replacing them. The NodeOp targets control-plane nodes, which are all
 nodes today; a worker pool would need the kubelet part on its own.
