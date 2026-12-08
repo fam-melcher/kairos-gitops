@@ -1,6 +1,6 @@
 # 0025 — Pod Security: restricted by default
 
-- Status: Proposed
+- Status: Accepted
 - Date: 2026-12-08
 
 ## Context
@@ -16,11 +16,15 @@ label, the cluster default applies, and Kubernetes' built-in default is
   set by an `AdmissionConfiguration` shipped as the persistent NodeOp
   `k3s-pod-security` (ADR 0016), like the OIDC configuration. k3s reads it at
   start, so it rolls out as a reboot round.
-- A namespace that needs more says so with a label. Namespaces whose Namespace
-  object comes from upstream, and so cannot be labelled from git (ADR 0012),
-  are exempted in the `AdmissionConfiguration` instead.
-- `kairos-system` stays `privileged`: NodeOps and node upgrades run there. Its
-  label is load-bearing.
+- A namespace that needs more says so with a label. Only a namespace that
+  needs more and cannot be labelled from git is exempted in the
+  `AdmissionConfiguration` instead: `kube-system`, owned by k3s, and
+  `operator-system`, whose Namespace object comes from upstream (ADR 0012)
+  while its node labeler mounts host paths.
+- `kairos-system` stays `privileged`: NodeOps and node upgrades run there. So
+  does `ceph-csi-operator-system`, where the RBD node plugin runs with host
+  access; its label is set by patching the wrapped upstream manifest. These
+  labels are load-bearing.
 - When an upstream chart's defaults fail `restricted` but the workload needs
   neither root nor host access, our values set the `securityContext` to meet
   `restricted`. The namespace is not loosened to fit the chart.
@@ -33,8 +37,13 @@ label, the cluster default applies, and Kubernetes' built-in default is
 
 - New namespaces are `restricted` without anyone labelling them.
 - Loosening one namespace is a label change; changing an exemption or the
-  default is a new NodeOp round. Deleting the NodeOp does not revert the file
-  on the nodes.
-- A chart update that drops or changes a `securityContext` is rejected at pod
-  creation and shows up as a failed sync, not as a silently weaker pod.
+  default is a new NodeOp round.
+- Deleting the NodeOp reverts nothing. `/etc/rancher` persists on Kairos, so a
+  revert removes the `/oem` file and both files it wrote, then reboots.
+- Until the reboot round reaches a server, including a newly joined one, its
+  API server still applies the built-in default.
+- A chart update that drops a `securityContext` does not fail the sync:
+  Argo CD gets a warning, the controller cannot create the pods
+  (`FailedCreate`), and the application turns Degraded. The old pods keep
+  running until they are replaced.
 - Answers ADR 0012's open question on `operator-system`.

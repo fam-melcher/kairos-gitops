@@ -28,7 +28,7 @@ spec:
         fi
         exit 0
   # Cluster default restricted; namespaces loosen it by label. Exempted are
-  # the namespaces whose Namespace object comes from upstream (ADR 0025).
+  # only namespaces that need more and cannot be labelled from git (ADR 0025).
   command:
     - sh
     - -c
@@ -68,7 +68,6 @@ spec:
                           namespaces:
                             - kube-system
                             - operator-system
-                            - ceph-csi-operator-system
               - path: /etc/rancher/k3s/config.yaml.d/91-pod-security.yaml
                 permissions: 0600
                 owner: 0
