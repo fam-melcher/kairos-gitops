@@ -37,8 +37,8 @@ which the other servers do not have.
   on that node. Then every server; a preflight passes when the configuration
   is on the node or another server already carries k3s' encryption hash
   annotation, which only a server started with the flag has. The NodeOp
-  processes nodes in name order, not in an order we choose, so a single stage
-  could reach another server first.
+  processes nodes in an order we do not control, so a single stage could
+  reach another server first.
 - The `k3s secrets-encrypt` steps and the second restart are manual and
   follow [the runbook](../runbooks/secrets-encryption.md), because each step
   depends on checking the result of the one before it.
@@ -58,6 +58,10 @@ which the other servers do not have.
   rewrites every Secret once.
 - Snapshots taken before the old revisions are compacted and defragmented
   away still contain plain values until they are deleted.
+- Defragmenting does not touch etcd's write-ahead log. The plain values
+  written before the change stay in its segment files on each server's disk
+  until those rotate out, a few hours later. Snapshots do not include the
+  log.
 - A newly installed server joins without the flag. Until the NodeOp has
   rebooted it, its API server cannot read encrypted Secrets and writes new
   ones unencrypted. A follow-up puts the flag into the node install
