@@ -1,6 +1,6 @@
 # 0028 — Cilium as the CNI
 
-- Status: Proposed
+- Status: Accepted
 - Date: 2026-12-08
 
 ## Context
@@ -37,6 +37,9 @@ provides the eBPF features Cilium needs.
   nodes, so the pod range does not change.
 - Hubble relay and UI are enabled. The UI gets a route through the Gateway
   behind the identity provider in a later change.
+  Their certificates come from the chart's certgen Job: the default method
+  draws new certificates on every render, which Argo CD would show as a
+  permanent diff.
 - MetalLB keeps announcing LoadBalancer addresses for now. Cilium's own
   LoadBalancer IPAM and L2 announcements can replace it later, as a separate
   change.
