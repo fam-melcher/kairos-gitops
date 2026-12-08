@@ -20,8 +20,9 @@ snapshot restore can be undone from a shell on the servers.
   rewrites it when Flannel is back.
 - Every node is a server. Cilium's agents reach the API server on their own
   node (`127.0.0.1:6443`), so they do not depend on the control-plane VIP.
-- The k3s serving certificate includes the node addresses, so the workstation's
-  kubeconfig CA also validates `https://<S1>:6443`.
+- The workstation kubeconfig logs in through the identity provider, which runs
+  in the cluster. While the cluster is down, use `sudo k3s kubectl` on a server
+  (admin client certificate, local API server).
 - `flannel-backend` and `disable-network-policy` are in k3s' critical
   configuration, which a server joining the embedded etcd compares against the
   cluster (`CriticalControlArgs`, `pkg/daemons/config/types.go`;
@@ -108,21 +109,25 @@ If a server does not come back: its drop-in differs. Compare the three files.
 
 ## 4. Install Cilium
 
-Apply from the workstation against one server directly, not through the VIP:
+The workstation kubeconfig logs in through the identity provider, which runs
+in the cluster and is down now. Use the admin kubeconfig on a server instead,
+which authenticates with a client certificate against the local API server:
 
 ```sh
-kubectl --server https://<S1>:6443 apply --server-side \
-  --field-manager=argocd-controller -f cilium.yaml
-cilium status --wait
+ssh <S1> "sudo k3s kubectl apply --server-side \
+  --field-manager=argocd-controller -f -" < cilium.yaml
+ssh <S1> "sudo k3s kubectl -n kube-system rollout status ds/cilium --timeout=10m"
+ssh <S1> "sudo k3s kubectl -n kube-system exec ds/cilium -- cilium-dbg status --brief"
 ```
 
 The field manager is the one Argo CD uses, so it takes over the objects
 without ownership conflicts in step 6. Expect the agents on all three nodes
-and the operator to be ready, and all nodes `Ready` within a few minutes. On a
-server, `ls /etc/cni/net.d` shows `05-cilium.conflist`. Then kube-vip elects a
-leader and the VIP answers again, which also shows that the cluster survives a
-cold start. The Hubble certificates come from a one-shot certgen Job, so the
-Hubble pods start once it has completed.
+and the operator to be ready, and all nodes `Ready` within a few minutes
+(`sudo k3s kubectl get nodes`). On a server, `ls /etc/cni/net.d` shows
+`05-cilium.conflist`. Then kube-vip elects a leader and the VIP answers again,
+which also shows that the cluster survives a cold start. The Hubble
+certificates come from a one-shot certgen Job, so the Hubble pods start once
+it has completed.
 
 ## 5. Wait for the workloads
 
@@ -136,8 +141,7 @@ Before adding `apps/cilium`, both of these must show nothing:
 
 ```sh
 scripts/render-cilium.sh | diff - cilium.yaml
-kubectl --server https://<S1>:6443 diff --server-side \
-  --field-manager=argocd-controller -f cilium.yaml
+kubectl diff --server-side --field-manager=argocd-controller -f cilium.yaml
 ```
 
 A difference means git differs from what step 4 applied: stop and compare.
@@ -181,11 +185,12 @@ After step 4:
 1. If `apps/cilium` is already in `clusters/k8s-prod/kustomization.yaml`,
    remove it and merge first. The application's finalizer deletes its
    objects, which removes the network; that is intended here.
-2. `kubectl --server https://<S1>:6443 delete -f cilium.yaml`, then
-   `kubectl delete ns cilium-secrets`, then
-   `kubectl -n kube-system delete secret hubble-server-certs hubble-relay-client-certs hubble-ui-client-certs cilium-ca`
+2. On S1 (the identity provider may be down), with `sudo k3s kubectl`:
+   `ssh <S1> "sudo k3s kubectl delete -f -" < cilium.yaml`, then
+   `delete ns cilium-secrets`, then
+   `-n kube-system delete secret hubble-server-certs hubble-relay-client-certs hubble-ui-client-certs cilium-ca`
    (the certgen Job's runtime Secrets; ignore the ones that do not exist) and
-   delete the CRDs the operator created: `kubectl get crd -o name | grep cilium.io`.
+   delete the CRDs the operator created (`get crd -o name | grep cilium.io`).
 3. On every server delete `97-cilium.yaml` and `/etc/cni/net.d/05-cilium.conflist`.
 4. Reboot all three servers, which also removes Cilium's eBPF programs and
    interfaces.
