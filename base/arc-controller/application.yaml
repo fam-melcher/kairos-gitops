@@ -18,6 +18,15 @@ spec:
         # Pins the controller ServiceAccount name to arc-controller; the
         # scale sets reference it in controllerServiceAccount.
         fullnameOverride: arc-controller
+        # Pod Security restricted (ADR 0025); the chart's defaults are empty.
+        podSecurityContext:
+          runAsNonRoot: true
+          seccompProfile:
+            type: RuntimeDefault
+        securityContext:
+          allowPrivilegeEscalation: false
+          capabilities:
+            drop: [ALL]
   destination:
     server: https://kubernetes.default.svc
     namespace: arc-system
