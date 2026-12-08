@@ -1,7 +1,9 @@
 apiVersion: operator.kairos.io/v1alpha1
 kind: NodeOp
 metadata:
-  name: k3s-pod-security
+  # Supersedes k3s-pod-security: v1 set pod-security-admission-config-file,
+  # an RKE2 key that k3s ignores. New content, new object name (ADR 0016).
+  name: k3s-pod-security-v2
   namespace: kairos-system
 spec:
   # The API server reads the admission configuration, so control-plane nodes.
@@ -10,8 +12,8 @@ spec:
       node-role.kubernetes.io/control-plane: "true"
   # Pinned by digest: it runs as root with the host's /oem mounted.
   image: busybox:1.37.0@sha256:a7dbc319b1438115a207e11930dc4bb3e643dcb3ec0bdd694bb36cd8fad289ec
-  # The marker line is the version. A file without it is not ours; fail the
-  # node rather than overwrite it.
+  # The marker line is the version. v1 is ours and gets replaced; a file with
+  # neither marker is not ours, so fail the node rather than overwrite it.
   preflight:
     command:
       - sh
@@ -19,16 +21,19 @@ spec:
       - |
         f=/host/oem/93-k3s-pod-security.yaml
         if [ -e "$f" ]; then
-          if grep -qxF '# k3s-pod-security v1' "$f"; then
-            echo "93-k3s-pod-security.yaml already at v1" > /dev/termination-log
+          if grep -qxF '# k3s-pod-security v2' "$f"; then
+            echo "93-k3s-pod-security.yaml already at v2" > /dev/termination-log
             exit 0
           fi
-          echo "$f exists without the v1 marker; refusing to overwrite" >&2
+          grep -qxF '# k3s-pod-security v1' "$f" && exit 0
+          echo "$f exists without a k3s-pod-security marker; refusing to overwrite" >&2
           exit 1
         fi
         exit 0
   # Cluster default restricted; namespaces loosen it by label. Exempted are
   # only namespaces that need more and cannot be labelled from git (ADR 0025).
+  # "+" appends to the kube-apiserver-arg list from 90-oidc.yaml; without it
+  # this drop-in would replace the OIDC flags.
   command:
     - sh
     - -c
@@ -36,7 +41,7 @@ spec:
       set -e
       cat > /host/oem/93-k3s-pod-security.yaml << 'EOF'
       #cloud-config
-      # k3s-pod-security v1
+      # k3s-pod-security v2
       stages:
         initramfs:
           - name: "write k3s pod security admission config"
@@ -73,7 +78,8 @@ spec:
                 owner: 0
                 group: 0
                 content: |
-                  pod-security-admission-config-file: /etc/rancher/k3s/pod-security.yaml
+                  kube-apiserver-arg+:
+                    - admission-control-config-file=/etc/rancher/k3s/pod-security.yaml
       EOF
       sync
   hostMountPath: /host
