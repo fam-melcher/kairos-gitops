@@ -22,6 +22,7 @@ resources:
   - apps/cnpg-operator
   - apps/keycloak-config
   - apps/node-config
+  - apps/cluster-baseline
   - apps/arc-controller
   - apps/arc-runners-config
   - apps/arc-homelab-s
