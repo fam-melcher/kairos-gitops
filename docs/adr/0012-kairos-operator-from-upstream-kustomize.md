@@ -130,6 +130,8 @@ prefix renames. The rendered tree therefore contains `Namespace/operator-system`
   pod-security.kubernetes.io/enforce=privileged`, which labels the namespace
   without git taking ownership of it. Same posture this repo already accepts for
   the Ceph and Cloudflare Secrets, and for branch protection.
+  Decided in ADR 0025: `operator-system` is exempted in the cluster's
+  `AdmissionConfiguration`.
 
 ### Sync options: one present, three absent
 
