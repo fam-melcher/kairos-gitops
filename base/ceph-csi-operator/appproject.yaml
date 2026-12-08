@@ -5,8 +5,9 @@ metadata:
   namespace: argocd
 spec:
   description: ceph-csi-operator's upstream install manifest, and nothing else.
+  # This repo's wrapper; it pulls install.yaml from upstream by URL.
   sourceRepos:
-    - https://github.com/ceph/ceph-csi-operator
+    - https://github.com/fam-melcher/kairos-gitops
   destinations:
     - server: https://kubernetes.default.svc
       namespace: ceph-csi-operator-system

@@ -20,6 +20,30 @@ spec:
     path: kubernetes
     # targetRevision intentionally absent — supplied per cluster by
     # clusters/<name>/apps/keycloak-operator/version-patch.yaml.
+    # Pod Security restricted (ADR 0025); upstream ships no securityContext.
+    kustomize:
+      patches:
+        - target:
+            kind: Deployment
+            name: keycloak-operator
+          patch: |-
+            apiVersion: apps/v1
+            kind: Deployment
+            metadata:
+              name: keycloak-operator
+            spec:
+              template:
+                spec:
+                  securityContext:
+                    runAsNonRoot: true
+                    seccompProfile:
+                      type: RuntimeDefault
+                  containers:
+                    - name: keycloak-operator
+                      securityContext:
+                        allowPrivilegeEscalation: false
+                        capabilities:
+                          drop: [ALL]
   destination:
     server: https://kubernetes.default.svc
     namespace: keycloak

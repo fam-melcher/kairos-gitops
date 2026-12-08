@@ -10,14 +10,10 @@ spec:
   # (ADR 0013, ADR 0020).
   project: ceph-csi-operator
   source:
-    repoURL: https://github.com/ceph/ceph-csi-operator
-    path: deploy/all-in-one
-    directory:
-      # The sibling install-openshift.yaml needs a SecurityContextConstraints
-      # CRD that k3s lacks.
-      include: install.yaml
-    # targetRevision intentionally absent — supplied per cluster by
-    # clusters/<name>/apps/ceph-csi-operator/version-patch.yaml.
+    repoURL: https://github.com/fam-melcher/kairos-gitops
+    # path and targetRevision intentionally absent — supplied per cluster by
+    # clusters/<name>/apps/ceph-csi-operator/version-patch.yaml. The upstream
+    # install.yaml is wrapped there so it can be patched (ADR 0025).
   destination:
     server: https://kubernetes.default.svc
     namespace: ceph-csi-operator-system

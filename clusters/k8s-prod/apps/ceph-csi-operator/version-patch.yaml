@@ -5,4 +5,6 @@ metadata:
   namespace: argocd
 spec:
   source:
-    targetRevision: "v1.1.0"
+    targetRevision: HEAD
+    # The ceph-csi-operator version is the URL in resources/kustomization.yaml.
+    path: clusters/k8s-prod/apps/ceph-csi-operator/resources

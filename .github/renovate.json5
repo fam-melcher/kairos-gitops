@@ -56,8 +56,10 @@
     },
     {
       customType: "regex",
-      managerFilePatterns: ["/^clusters/[^/]+/apps/ceph-csi-operator/version-patch\\.yaml$/"],
-      matchStrings: ["targetRevision: \"?(?<currentValue>v?\\d[^\"\\s]*)\"?"],
+      managerFilePatterns: ["/^clusters/[^/]+/apps/ceph-csi-operator/resources/kustomization\\.yaml$/"],
+      matchStrings: [
+        "https://raw\\.githubusercontent\\.com/ceph/ceph-csi-operator/(?<currentValue>v\\d[^/\\s]*)/deploy/all-in-one/install\\.yaml",
+      ],
       depNameTemplate: "ceph/ceph-csi-operator",
       datasourceTemplate: "github-tags",
     },
