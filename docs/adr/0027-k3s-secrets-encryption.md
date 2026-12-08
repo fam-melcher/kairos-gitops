@@ -25,15 +25,20 @@ which the other servers do not have.
   (XSalsa20-Poly1305), not the default `aescbc`. Both are local-key providers
   that the hardening guide accepts. Kubernetes' documentation rates
   `secretbox` as strong and advises against `aescbc` because CBC is open to
-  padding-oracle attacks. k3s has offered `secretbox` since v1.30.12.
+  padding-oracle attacks. k3s documents `secretbox` as available since its
+  April 2025 releases (v1.30.12+k3s1 and newer).
 - The persistent NodeOp `k3s-secrets-encryption` (ADR 0016) writes the k3s
   drop-in with `secrets-encryption: true` and
   `secrets-encryption-provider: secretbox`. Its reboot round is the first
-  restart of k3s' procedure. A later server gets the same drop-in when it
-  joins.
-- The NodeOp's preflight refuses a node unless an encryption configuration
-  exists on that node or on another server. This prevents the flag from
-  arriving before `enable`.
+  restart of k3s' procedure.
+- That round runs in two stages, and each node needs positive proof before it
+  gets the flag. First only the server where `enable` ran, selected by a node
+  label set by hand; its preflight requires the configuration `enable` wrote
+  on that node. Then every server; a preflight passes when the configuration
+  is on the node or another server already carries k3s' encryption hash
+  annotation, which only a server started with the flag has. The NodeOp
+  processes nodes in name order, not in an order we choose, so a single stage
+  could reach another server first.
 - The `k3s secrets-encrypt` steps and the second restart are manual and
   follow [the runbook](../runbooks/secrets-encryption.md), because each step
   depends on checking the result of the one before it.
@@ -48,12 +53,20 @@ which the other servers do not have.
   server. Restoring a snapshot needs the server token as well as the
   snapshot.
 - Between `rotate-keys` and the restart of the other servers, those servers
-  cannot read the Secrets that were re-encrypted. The runbook restarts them
-  straight after.
-- Snapshots taken before the change still contain plain values until they
-  are deleted.
+  cannot read the Secrets that were re-encrypted, and Secrets written through
+  them stay unencrypted. The runbook restarts them straight after and then
+  rewrites every Secret once.
+- Snapshots taken before the old revisions are compacted and defragmented
+  away still contain plain values until they are deleted.
+- A newly installed server joins without the flag. Until the NodeOp has
+  rebooted it, its API server cannot read encrypted Secrets and writes new
+  ones unencrypted. A follow-up puts the flag into the node install
+  configuration, so a server has it from its first start.
 - Rotating the key later is `rotate-keys` plus a restart of every server; no
   new NodeOp is needed.
-- Rolling back is `k3s secrets-encrypt disable` while keeping the flag. A
-  server started without the flag cannot read a Secret that is still
-  encrypted, so the flag is only removed after `disable` has finished.
+- Rolling back is `k3s secrets-encrypt disable` while keeping the flag,
+  followed by a restart of every server and a rewrite of every Secret:
+  `disable` starts rewriting before the API server has loaded the new
+  configuration, and k3s' `reencrypt` does not support `secretbox`. A server
+  started without the flag cannot read a Secret that is still encrypted, so
+  the flag is only removed after no encrypted value is left.
