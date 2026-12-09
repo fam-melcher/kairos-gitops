@@ -7,7 +7,7 @@ The Hubble UI is published through the Gateway by the `cilium-config` app
 
 ## Outside git
 
-- The Keycloak client `hubble-ui`: confidential, standard flow, redirect URI
+- The Keycloak client `hubble-ui`: confidential, standard flow, PKCE S256, redirect URI
   `<UI URL>/oauth2/callback`, and a group-membership mapper `groups` (full
   path, in the ID token).
 - The Secret `hubble-ui-oidc` in `kube-system`, key `client-secret`, created by

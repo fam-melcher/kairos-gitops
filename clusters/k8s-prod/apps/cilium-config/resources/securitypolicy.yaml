@@ -27,6 +27,9 @@ spec:
     providers:
       - name: keycloak
         issuer: https://keycloak.k8s-prod.home.fam-melcher.net/realms/fam-melcher
+        # Only ID tokens issued to this client.
+        audiences:
+          - hubble-ui
         remoteJWKS:
           uri: https://keycloak.k8s-prod.home.fam-melcher.net/realms/fam-melcher/protocol/openid-connect/certs
         extractFrom:
