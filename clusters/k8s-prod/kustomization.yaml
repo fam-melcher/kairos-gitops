@@ -12,6 +12,7 @@ resources:
   - apps/metallb-config
   - apps/cilium
   - apps/cilium-config
+  - apps/cluster-network-policy
   - apps/envoy-gateway
   - apps/gateway
   - apps/ceph-csi-operator

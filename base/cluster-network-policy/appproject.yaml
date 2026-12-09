@@ -1,0 +1,16 @@
+apiVersion: argoproj.io/v1alpha1
+kind: AppProject
+metadata:
+  name: cluster-network-policy
+  namespace: argocd
+spec:
+  description: Cluster-wide Cilium network policies. Nothing else.
+  sourceRepos:
+    - https://github.com/fam-melcher/kairos-gitops
+  # Cluster-scoped kinds only, so no namespace is a valid destination (ADR 0029).
+  destinations:
+    - server: https://kubernetes.default.svc
+      namespace: ""
+  clusterResourceWhitelist:
+    - group: cilium.io
+      kind: CiliumClusterwideNetworkPolicy
