@@ -36,8 +36,8 @@ provides the eBPF features Cilium needs.
   agent-only node would need a different setting.
 - IPAM mode `kubernetes`: Cilium uses the pod CIDRs k3s already assigns to the
   nodes, so the pod range does not change.
-- Hubble relay and UI are enabled. The UI gets a route through the Gateway
-  behind the identity provider in a later change.
+- Hubble relay and UI are enabled. The UI is published through the Gateway
+  behind the identity provider (`cilium-config` app, runbook `hubble.md`).
   Their certificates come from the chart's certgen Job: the default method
   draws new certificates on every render, which Argo CD would show as a
   permanent diff.
