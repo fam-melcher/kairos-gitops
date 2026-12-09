@@ -77,9 +77,9 @@ repository; the snapshot is the faster way back.
 - A cluster-wide default deny becomes possible, rolled out first in audit
   mode, with Hubble showing what it would drop. That is a separate change.
 - Bootstrapping a new cluster needs Cilium before Argo CD can run. That lives
-  in the node installation repository and follows separately. Until it does,
-  a newly installed server would start with Flannel and not match the others,
-  so no server is reinstalled before then. Reboots and upgrades of existing
+  in the node installation repository and follows separately. Joining servers
+  get the Cilium settings at install (kairos-configs ADR 0018); building a new
+  cluster still needs that bootstrap. Reboots and upgrades of existing
   servers keep the settings, which are persistent under `/etc/rancher`.
 - kube-vip reaches the API server through the in-cluster Service address,
   which only Cilium translates. If Cilium fails, kube-vip loses its lease and
