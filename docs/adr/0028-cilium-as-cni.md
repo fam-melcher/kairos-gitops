@@ -87,6 +87,7 @@ repository; the snapshot is the faster way back.
   Service also balances across all servers, so the VIP can stay on a node whose
   own API server is down. With `KUBERNETES_SERVICE_HOST=127.0.0.1` and
   `KUBERNETES_SERVICE_PORT=6443`, kube-vip checks only the API server on its
-  own node and needs nothing from Cilium. That change belongs to the node
-  installation repository and follows separately.
+  own node and needs nothing from Cilium. kairos-configs renders this for new
+  servers, and the NodeOp `kube-vip-local-apiserver` edits the manifest on
+  existing ones.
 - Debugging moves from iptables to `cilium` and `hubble` tooling.

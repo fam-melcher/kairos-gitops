@@ -1,0 +1,58 @@
+# Points kube-vip at its own node's API server (ADR 0028). kairos-configs
+# renders the same lines for new servers.
+apiVersion: operator.kairos.io/v1alpha1
+kind: NodeOp
+metadata:
+  name: kube-vip-local-apiserver
+  namespace: kairos-system
+spec:
+  # Every node is a server; the manifests must end up identical on all of them.
+  nodeSelector:
+    matchLabels:
+      node-role.kubernetes.io/control-plane: "true"
+  # Pinned by digest: it runs as root with the host filesystem mounted.
+  image: busybox:1.37.0@sha256:a7dbc319b1438115a207e11930dc4bb3e643dcb3ec0bdd694bb36cd8fad289ec
+  # Without exactly one env block the manifest is not the expected one; fail
+  # the node rather than guess.
+  preflight:
+    command:
+      - sh
+      - -c
+      - |
+        f=/host/var/lib/rancher/k3s/server/manifests/kube-vip.yaml
+        if [ -f "$f" ] && grep -q 'name: KUBERNETES_SERVICE_HOST' "$f"; then
+          echo "kube-vip.yaml already sets KUBERNETES_SERVICE_HOST" > /dev/termination-log
+          exit 0
+        fi
+        if [ ! -f "$f" ] || [ "$(grep -cx '          env:' "$f")" != 1 ]; then
+          echo "$f is missing or has not exactly one env block; refusing to edit" >&2
+          exit 1
+        fi
+        exit 0
+  # k3s re-applies the manifest when its mtime changes. The temp file has no
+  # .yaml suffix, so k3s ignores it until the atomic mv.
+  command:
+    - sh
+    - -c
+    - |
+      set -e
+      f=/host/var/lib/rancher/k3s/server/manifests/kube-vip.yaml
+      t="$f.new"
+      umask 077
+      awk '{ print } $0 == "          env:" {
+        print "            - name: KUBERNETES_SERVICE_HOST"
+        print "              value: \"127.0.0.1\""
+        print "            - name: KUBERNETES_SERVICE_PORT"
+        print "              value: \"6443\""
+      }' "$f" > "$t"
+      chmod 0600 "$t"
+      chown 0:0 "$t"
+      mv "$t" "$f"
+      sync
+  hostMountPath: /host
+  cordon: false
+  drainOptions:
+    enabled: false
+  rebootOnSuccess: false
+  concurrency: 1
+  stopOnFailure: true
