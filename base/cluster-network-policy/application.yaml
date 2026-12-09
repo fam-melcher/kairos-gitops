@@ -1,0 +1,27 @@
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: cluster-network-policy
+  namespace: argocd
+  finalizers:
+    - resources-finalizer.argocd.argoproj.io
+spec:
+  project: cluster-network-policy
+  source:
+    repoURL: https://github.com/fam-melcher/kairos-gitops
+    # path and targetRevision supplied per cluster by
+    # clusters/<name>/apps/cluster-network-policy/version-patch.yaml (ADR 0007).
+  destination:
+    server: https://kubernetes.default.svc
+  syncPolicy:
+    # No automated sync: sync by hand, only after every agent runs in audit
+    # mode (ADR 0029).
+    # ADR 0008: the CRD comes from the Cilium operator.
+    retry:
+      limit: 10
+      backoff:
+        duration: 10s
+        factor: 2
+        maxDuration: 3m
+    syncOptions:
+      - SkipDryRunOnMissingResource=true
