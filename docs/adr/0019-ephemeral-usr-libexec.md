@@ -43,8 +43,9 @@ The preflight makes it idempotent and safe:
 - A node that joins later is reached within about five minutes (ADR 0016), with
   no change in this repository.
 - Nodes installed from `kairos-configs` do not need this object to be in their
-  profile: it only affects running nodes. A fresh install could set
-  `install.ephemeral_mounts` instead, which is out of this repository's scope.
+  profile: it only affects running nodes. kairos-configs sets
+  `install.ephemeral_mounts` at install, and the preflight accepts the unquoted
+  line that kairos-agent writes, so such a node is skipped without a reboot.
 - Known limitation: this `NodeOp` and the persistent upgrade round (ADR 0018)
   are separate objects, each with its own `concurrency: 1`. On a freshly joined
   node both may act, and the node can be drained and rebooted twice, possibly
