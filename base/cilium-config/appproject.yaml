@@ -1,0 +1,17 @@
+apiVersion: argoproj.io/v1alpha1
+kind: AppProject
+metadata:
+  name: cilium-config
+  namespace: argocd
+spec:
+  description: The Hubble UI route and its login policy, and nothing else.
+  sourceRepos:
+    - https://github.com/fam-melcher/kairos-gitops
+  destinations:
+    - server: https://kubernetes.default.svc
+      namespace: kube-system
+  namespaceResourceWhitelist:
+    - group: gateway.networking.k8s.io
+      kind: HTTPRoute
+    - group: gateway.envoyproxy.io
+      kind: SecurityPolicy
