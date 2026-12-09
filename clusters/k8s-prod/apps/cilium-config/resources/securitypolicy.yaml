@@ -1,0 +1,47 @@
+apiVersion: gateway.envoyproxy.io/v1alpha1
+kind: SecurityPolicy
+metadata:
+  name: hubble-ui
+  namespace: kube-system
+spec:
+  targetRefs:
+    - group: gateway.networking.k8s.io
+      kind: HTTPRoute
+      name: hubble-ui
+  oidc:
+    provider:
+      issuer: https://keycloak.k8s-prod.home.fam-melcher.net/realms/fam-melcher
+    clientID: hubble-ui
+    # Created by hand from the Keycloak client secret; not in git.
+    clientSecret:
+      name: hubble-ui-oidc
+    redirectURL: https://hubble.k8s-prod.home.fam-melcher.net/oauth2/callback
+    logoutPath: /logout
+    scopes:
+      - openid
+    # The ID-token cookie is encrypted, so the JWT step cannot read it. Envoy
+    # forwards the validated ID token on this header instead.
+    forwardIDToken:
+      header: X-Id-Token
+  jwt:
+    providers:
+      - name: keycloak
+        issuer: https://keycloak.k8s-prod.home.fam-melcher.net/realms/fam-melcher
+        remoteJWKS:
+          uri: https://keycloak.k8s-prod.home.fam-melcher.net/realms/fam-melcher/protocol/openid-connect/certs
+        extractFrom:
+          headers:
+            - name: X-Id-Token
+  authorization:
+    defaultAction: Deny
+    rules:
+      - name: k8s-admins
+        action: Allow
+        principal:
+          jwt:
+            provider: keycloak
+            claims:
+              - name: groups
+                valueType: StringArray
+                values:
+                  - /k8s-admins
