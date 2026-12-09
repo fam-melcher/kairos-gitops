@@ -81,8 +81,12 @@ repository; the snapshot is the faster way back.
   a newly installed server would start with Flannel and not match the others,
   so no server is reinstalled before then. Reboots and upgrades of existing
   servers keep the settings, which are persistent under `/etc/rancher`.
-- kube-vip reaches the API server through the in-cluster Service address. It
-  should get `KUBERNETES_SERVICE_HOST=127.0.0.1` and
-  `KUBERNETES_SERVICE_PORT=6443` in the node installation repository, a
-  separate change.
+- kube-vip reaches the API server through the in-cluster Service address,
+  which only Cilium translates. If Cilium fails, kube-vip loses its lease and
+  the VIP drops within seconds, just when it is needed for the repair. The
+  Service also balances across all servers, so the VIP can stay on a node whose
+  own API server is down. With `KUBERNETES_SERVICE_HOST=127.0.0.1` and
+  `KUBERNETES_SERVICE_PORT=6443`, kube-vip checks only the API server on its
+  own node and needs nothing from Cilium. That change belongs to the node
+  installation repository and follows separately.
 - Debugging moves from iptables to `cilium` and `hubble` tooling.
