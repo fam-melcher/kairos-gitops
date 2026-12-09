@@ -30,7 +30,8 @@ expects a writable `/usr/libexec`, not only the kubelet.
 
 The preflight makes it idempotent and safe:
 
-- file present with `CUSTOM_EPHEMERAL_MOUNTS: "/usr/libexec"`: node skipped,
+- file present with `CUSTOM_EPHEMERAL_MOUNTS` set to `/usr/libexec`, quoted or
+  unquoted: node skipped,
   no cordon, drain or reboot;
 - file present with any other content: the preflight exits non-zero and the
   node fails. The `NodeOp` never overwrites a custom mounts file an operator
