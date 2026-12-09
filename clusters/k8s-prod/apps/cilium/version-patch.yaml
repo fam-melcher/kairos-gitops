@@ -30,7 +30,18 @@ spec:
         # MetalLB keeps the LoadBalancer addresses (ADR 0028).
         enableLBIPAM: false
 
+        # Policies only log verdicts (ADR 0029); see its exit criteria.
+        policyAuditMode: true
+
         hubble:
+          export:
+            # AUDIT verdicts, kept on each node (ADR 0029).
+            static:
+              enabled: true
+              allowList:
+                - '{"verdict":["AUDIT"]}'
+              fileMaxSizeMb: 10
+              fileMaxBackups: 5
           relay:
             enabled: true
           ui:
