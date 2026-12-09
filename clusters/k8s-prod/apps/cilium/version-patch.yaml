@@ -30,6 +30,9 @@ spec:
         # MetalLB keeps the LoadBalancer addresses (ADR 0028).
         enableLBIPAM: false
 
+        # Policies only log verdicts (ADR 0029); see its exit criteria.
+        policyAuditMode: true
+
         hubble:
           relay:
             enabled: true
