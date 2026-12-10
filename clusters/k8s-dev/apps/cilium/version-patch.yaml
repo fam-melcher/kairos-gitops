@@ -1,0 +1,55 @@
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: cilium
+  namespace: argocd
+spec:
+  source:
+    targetRevision: "1.20.5"
+    helm:
+      # scripts/render-cilium.sh feeds these exact values to `helm template`;
+      # the ISO build renders them for the first boot.
+      values: |
+        # Every node is a server: each agent talks to its own API server, so
+        # it does not depend on the VIP, which kube-vip serves from pods that
+        # need Cilium's Service routing.
+        k8sServiceHost: 127.0.0.1
+        k8sServicePort: 6443
+        kubeProxyReplacement: true
+
+        routingMode: native
+        ipv4NativeRoutingCIDR: 10.42.0.0/16
+        autoDirectNodeRoutes: true
+        ipam:
+          mode: kubernetes
+
+        # The Proxmox virtio NIC.
+        devices: ens18
+        bpf:
+          masquerade: true
+
+        # MetalLB keeps the LoadBalancer addresses (ADR 0028).
+        enableLBIPAM: false
+
+        # Policies only log verdicts (ADR 0029); see its exit criteria.
+        policyAuditMode: true
+
+        hubble:
+          export:
+            # AUDIT verdicts, kept on each node (ADR 0029).
+            static:
+              enabled: true
+              allowList:
+                - '{"verdict":["AUDIT"]}'
+              fileMaxSizeMb: 10
+              fileMaxBackups: 5
+          relay:
+            enabled: true
+          # No identity provider here to put in front of a published UI.
+          ui:
+            enabled: false
+          tls:
+            auto:
+              # The default, "helm", draws new certificates on every render
+              # and would leave the app permanently OutOfSync.
+              method: cronJob
