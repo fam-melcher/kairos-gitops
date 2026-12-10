@@ -19,3 +19,4 @@ resources:
   - apps/kairos-operator
   - apps/kairos-upgrade
   - apps/cluster-baseline
+  - apps/node-config

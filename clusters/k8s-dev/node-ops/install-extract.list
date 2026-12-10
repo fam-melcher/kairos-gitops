@@ -1,0 +1,6 @@
+# NodeOps the ISO installer stages at install time (ADR 0030). One NodeOp file
+# name per line; every entry must also be in kustomization.yaml resources.
+# Not a kustomize resource: Argo CD ignores it. Entries keep their order.
+# Same as k8s-prod minus the NodeOps this cluster does not run: no Ceph, and
+# no OIDC provider.
+# BOOTSTRAP_SCHEMA_VERSION=1
