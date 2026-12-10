@@ -1,0 +1,12 @@
+# NodeOps the ISO installer stages at install time (ADR 0030). One NodeOp file
+# name per line; every entry must also be in kustomization.yaml resources.
+# Not a kustomize resource: Argo CD ignores it. Entries keep their order.
+# BOOTSTRAP_SCHEMA_VERSION=1
+k3s-oidc-config-v2.yaml
+k3s-pod-security-v2.yaml
+k3s-hardening.yaml
+k3s-disable-local-storage.yaml
+rbd-clean-shutdown.yaml
+k3s-secrets-encryption.yaml
+k3s-cilium.yaml
+kube-vip-boot-render.yaml
