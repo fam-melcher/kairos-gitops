@@ -10,21 +10,29 @@ spec:
       node-role.kubernetes.io/control-plane: "true"
   # Pinned by digest: it runs as root with the host's /oem mounted.
   image: busybox:1.37.0@sha256:a7dbc319b1438115a207e11930dc4bb3e643dcb3ec0bdd694bb36cd8fad289ec
-  # The marker line is the version. A file without it is not ours; fail the
-  # node rather than overwrite it.
+  # Outcome check: skip when every file this writes already has this
+  # content; a differing file fails the node rather than being overwritten.
   preflight:
     command:
       - sh
       - -c
       - |
-        f=/host/oem/94-k3s-hardening.yaml
-        if [ -e "$f" ]; then
-          if grep -qxF '# k3s-hardening v1' "$f"; then
-            echo "94-k3s-hardening.yaml already at v1" > /dev/termination-log
-            exit 0
+        absent=0
+        while read -r want path; do
+          f=/host$path
+          if [ ! -e "$f" ]; then absent=1; continue; fi
+          got=$(sha256sum "$f" | cut -d' ' -f1)
+          if [ "$got" != "$want" ]; then
+            echo "$f differs from the expected content; refusing to overwrite" >&2
+            exit 1
           fi
-          echo "$f exists without the k3s-hardening v1 marker; refusing to overwrite" >&2
-          exit 1
+        done << 'SUMS'
+        06c4c28d350a24dca5fcda079ebf2da35be43caffe99f2b09fca0e4e3a56226c /etc/sysctl.d/90-kubelet.conf
+        79ce740a21e188e2904b89e6eeff46c91369bae0bd079fd077d026299dd1ff27 /etc/rancher/k3s/audit-policy.yaml
+        2afb64d0fda043f42fd98fc03f9a952ef5ff2a150bb64e35f2cd0c472b1cfc19 /etc/rancher/k3s/config.yaml.d/94-hardening.yaml
+        SUMS
+        if [ "$absent" = 0 ]; then
+          echo "90-kubelet.conf, audit-policy.yaml, 94-hardening.yaml already present with the expected content" > /dev/termination-log
         fi
         exit 0
   # k3s hardening guide flags (ADR 0026). The kubelet only checks the kernel
