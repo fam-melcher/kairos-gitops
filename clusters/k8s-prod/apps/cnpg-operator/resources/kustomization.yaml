@@ -6,4 +6,4 @@ kind: Kustomization
 # the source shape a Kustomize path (matching every other app in this
 # repo) without vendoring or rewriting upstream content (ADR 0004/0012).
 resources:
-  - https://raw.githubusercontent.com/cloudnative-pg/cloudnative-pg/release-1.30/releases/cnpg-1.30.2.yaml
+  - https://raw.githubusercontent.com/cloudnative-pg/cloudnative-pg/release-1.31/releases/cnpg-1.31.0.yaml
