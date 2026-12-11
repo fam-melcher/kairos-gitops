@@ -1,0 +1,3 @@
+NEEDS-INPUT: I cannot complete the manifest set under the hard repo-only constraint because the brief requires verifying upstream artifacts that are not present in /Users/michael/dev/kairos-gitops and I cannot access external URLs: (1) the rendered Keycloak Operator v26.7.4 manifest needed to measure the AppProject whitelist, (2) the CloudNativePG v1.30.0 raw manifest needed to confirm the exact single-file shape and namespace ownership, (3) the exact ceph-csi-rbd StorageClass name for the CNPG Cluster CR, and (4) the Keycloak groups-claim string format that the ClusterRoleBinding subjects must match exactly.
+NEEDS-INPUT: Because of those unresolved items, I did not write any manifest or patch files.
+STATUS: NEEDS-INPUT

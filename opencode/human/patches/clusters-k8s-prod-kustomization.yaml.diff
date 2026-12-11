@@ -1,0 +1,11 @@
+diff --git a/clusters/k8s-prod/kustomization.yaml b/clusters/k8s-prod/kustomization.yaml
+index e8da752..2f12831 100644
+--- a/clusters/k8s-prod/kustomization.yaml
++++ b/clusters/k8s-prod/kustomization.yaml
+@@ -17,3 +17,6 @@ resources:
+   - apps/cert-manager-config
+   - apps/kairos-operator
+   - apps/kairos-upgrade
++  - apps/keycloak-operator
++  - apps/cnpg-operator
++  - apps/keycloak-config
