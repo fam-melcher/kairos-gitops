@@ -10,9 +10,12 @@ resources:
   - apps/argocd
   - apps/metallb
   - apps/metallb-config
+  - apps/cilium
+  - apps/cluster-network-policy
   - apps/envoy-gateway
   - apps/gateway
   - apps/cert-manager
   - apps/cert-manager-config
   - apps/kairos-operator
   - apps/kairos-upgrade
+  - apps/cluster-baseline
