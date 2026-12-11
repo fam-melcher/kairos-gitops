@@ -11,4 +11,4 @@ spec:
     # pair. The next k3s minor bump there moves the clusters out of Envoy
     # Gateway v1.8's support matrix. Same posture as the ArgoCD tag pairing
     # in ADR 0004.
-    targetRevision: v1.10.0
+    targetRevision: v1.10.1
