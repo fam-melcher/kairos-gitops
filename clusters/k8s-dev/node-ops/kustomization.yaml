@@ -1,0 +1,9 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+# Persistent, cluster-wide NodeOps (ADR 0016), not one-per-node. Each owns one
+# /oem file. A config change means a new file/object name, and the superseded
+# one is removed in the same commit so exactly one object per /oem file keeps
+# reaching newly-joined nodes.
+resources:
+  - usr-libexec-ephemeral.yaml
