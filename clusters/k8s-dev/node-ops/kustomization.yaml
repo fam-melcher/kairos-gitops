@@ -11,3 +11,4 @@ resources:
   - k3s-pod-security-v2.yaml
   - k3s-hardening.yaml
   - k3s-secrets-encryption.yaml
+  - k3s-cilium.yaml
