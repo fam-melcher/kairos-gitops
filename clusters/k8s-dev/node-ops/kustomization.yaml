@@ -7,3 +7,4 @@ kind: Kustomization
 # reaching newly-joined nodes.
 resources:
   - usr-libexec-ephemeral.yaml
+  - k3s-disable-local-storage.yaml

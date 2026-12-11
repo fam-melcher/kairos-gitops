@@ -4,3 +4,4 @@
 # Same as k8s-prod minus the NodeOps this cluster does not run: no Ceph, and
 # no OIDC provider.
 # BOOTSTRAP_SCHEMA_VERSION=1
+k3s-disable-local-storage.yaml
