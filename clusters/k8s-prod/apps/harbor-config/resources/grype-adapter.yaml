@@ -48,6 +48,8 @@ spec:
             # Also scan binaries that belong to OS packages (ADR 0024).
             - { name: SCANNER_SYFT_INCLUDE_OWNED_BINARIES, value: "true" }
             - { name: GRYPE_DB_CACHE_DIR, value: /grype-db }
+            # Temporary merge test: also match Java packages by CPE (NVD).
+            - { name: GRYPE_MATCH_JAVA_USING_CPES, value: "true" }
             - { name: GRYPE_CHECK_FOR_APP_UPDATE, value: "false" }
             # Grype resolves its config and cache through HOME.
             - { name: HOME, value: /grype-db }
