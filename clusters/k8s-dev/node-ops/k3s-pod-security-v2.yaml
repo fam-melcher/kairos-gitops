@@ -1,0 +1,98 @@
+apiVersion: operator.kairos.io/v1alpha1
+kind: NodeOp
+metadata:
+  # Supersedes k3s-pod-security: v1 set pod-security-admission-config-file,
+  # an RKE2 key that k3s ignores. New content, new object name (ADR 0016).
+  name: k3s-pod-security-v2
+  namespace: kairos-system
+spec:
+  # The API server reads the admission configuration, so control-plane nodes.
+  nodeSelector:
+    matchLabels:
+      node-role.kubernetes.io/control-plane: "true"
+  # Pinned by digest: it runs as root with the host's /oem mounted.
+  image: busybox:1.37.0@sha256:a7dbc319b1438115a207e11930dc4bb3e643dcb3ec0bdd694bb36cd8fad289ec
+  # Outcome check: skip when every file this writes already has this
+  # content; a differing file fails the node rather than being overwritten.
+  preflight:
+    command:
+      - sh
+      - -c
+      - |
+        absent=0
+        while read -r want path; do
+          f=/host$path
+          if [ ! -e "$f" ]; then absent=1; continue; fi
+          got=$(sha256sum "$f" | cut -d' ' -f1)
+          if [ "$got" != "$want" ]; then
+            echo "$f differs from the expected content; refusing to overwrite" >&2
+            exit 1
+          fi
+        done << 'SUMS'
+        3834fb5a731eb31b1283ee0b093933fe93ad971bf3ee61dee9b5f88383cf35e1 /etc/rancher/k3s/pod-security.yaml
+        0dbb367e155e5586a1eba1dd946d54f0042b8e34f2809c43e0e372e1f7b63652 /etc/rancher/k3s/config.yaml.d/91-pod-security.yaml
+        SUMS
+        if [ "$absent" = 0 ]; then
+          echo "pod-security.yaml, 91-pod-security.yaml already present with the expected content" > /dev/termination-log
+        fi
+        exit 0
+  # Cluster default restricted; namespaces loosen it by label. Exempted are
+  # only namespaces that need more and cannot be labelled from git (ADR 0025).
+  # "+" appends to the kube-apiserver-arg list from 90-oidc.yaml; without it
+  # this drop-in would replace the OIDC flags.
+  command:
+    - sh
+    - -c
+    - |
+      set -e
+      cat > /host/oem/93-k3s-pod-security.yaml << 'EOF'
+      #cloud-config
+      # k3s-pod-security v2
+      stages:
+        initramfs:
+          - name: "write k3s pod security admission config"
+            commands:
+              - mkdir -p /etc/rancher/k3s/config.yaml.d
+            files:
+              - path: /etc/rancher/k3s/pod-security.yaml
+                permissions: 0600
+                owner: 0
+                group: 0
+                content: |
+                  apiVersion: apiserver.config.k8s.io/v1
+                  kind: AdmissionConfiguration
+                  plugins:
+                    - name: PodSecurity
+                      configuration:
+                        apiVersion: pod-security.admission.config.k8s.io/v1
+                        kind: PodSecurityConfiguration
+                        defaults:
+                          enforce: restricted
+                          enforce-version: latest
+                          audit: restricted
+                          audit-version: latest
+                          warn: restricted
+                          warn-version: latest
+                        exemptions:
+                          usernames: []
+                          runtimeClasses: []
+                          namespaces:
+                            - kube-system
+                            - operator-system
+              - path: /etc/rancher/k3s/config.yaml.d/91-pod-security.yaml
+                permissions: 0600
+                owner: 0
+                group: 0
+                content: |
+                  kube-apiserver-arg+:
+                    - admission-control-config-file=/etc/rancher/k3s/pod-security.yaml
+      EOF
+      sync
+  hostMountPath: /host
+  cordon: true
+  drainOptions:
+    enabled: true
+  # k3s reads the admission configuration only at start; the reboot applies it.
+  rebootOnSuccess: true
+  concurrency: 1
+  stopOnFailure: true
