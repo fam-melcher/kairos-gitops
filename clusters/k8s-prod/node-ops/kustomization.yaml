@@ -14,3 +14,4 @@ resources:
   - k3s-hardening.yaml
   - k3s-secrets-encryption.yaml
   - k3s-cilium.yaml
+  - kube-vip-boot-render.yaml
