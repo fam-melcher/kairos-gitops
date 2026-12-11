@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="100%" height="100%">
+  <!-- Off-White Hintergrund für den GitHub-Avatar (Generous Breathing Room) -->
+  <rect width="512" height="512" fill="#F8F9FA"/>
+
+  <!-- Zentrierte, hochpräzise geometrische Komposition (Graphite/Near-Black) -->
+  <g fill="#1A1C1E" transform="translate(106, 106)">
+    <!-- 1. Das monolithische L-Fundament (Full-Stack Basis) -->
+    <path d="M 0,120 L 0,300 L 300,300 L 300,210 L 90,210 L 90,120 Z"/>
+
+    <!-- 2. Der präzise, isolierte Schnitt (Explizite Constraints / Trennung) -->
+    <rect x="0" y="210" width="60" height="60" fill="#F8F9FA"/>
+    <rect x="0" y="210" width="30" height="60"/>
+
+    <!-- 3. Die modulare, asymmetrische Komponente (Topologie / Schnittstelle) -->
+    <rect x="180" y="0" width="120" height="120"/>
+
+    <!-- 4. Der strukturelle Hohlraum (Strikte mathematische Abstände von 60px / 30px) -->
+  </g>
+</svg>
