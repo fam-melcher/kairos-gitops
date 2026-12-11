@@ -20,7 +20,7 @@ spec:
       - |
         f=/host/oem/10_user_custom_mounts.yaml
         if [ -e "$f" ]; then
-          if grep -qF 'CUSTOM_EPHEMERAL_MOUNTS: "/usr/libexec"' "$f"; then
+          if grep -qE '^[[:space:]]*CUSTOM_EPHEMERAL_MOUNTS:[[:space:]]*"?/usr/libexec"?[[:space:]]*$' "$f"; then
             echo "10_user_custom_mounts.yaml already mounts /usr/libexec" > /dev/termination-log
             exit 0
           fi
