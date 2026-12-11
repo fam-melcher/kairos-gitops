@@ -1,0 +1,29 @@
+# The ISO installer stages the NodeOps listed in install-extract.list. This job
+# keeps the lists consistent with the NodeOps and the kustomizations (ADR 0030).
+name: install-extract
+
+on:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  install-extract:
+    runs-on: ubuntu-26.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.15"
+
+      - name: Install PyYAML
+        run: python3 -m pip install --quiet 'pyyaml==6.0.4'
+
+      - name: Self-test the check
+        run: .github/scripts/install_extract_check_selftest.sh
+
+      - name: Check the install-extract lists
+        run: python3 .github/scripts/install_extract_check.py
