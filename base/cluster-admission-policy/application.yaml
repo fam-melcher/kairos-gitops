@@ -1,0 +1,26 @@
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: cluster-admission-policy
+  namespace: argocd
+  finalizers:
+    - resources-finalizer.argocd.argoproj.io
+spec:
+  project: cluster-admission-policy
+  source:
+    repoURL: https://github.com/fam-melcher/kairos-gitops
+    # path and targetRevision supplied per cluster by
+    # clusters/<name>/apps/cluster-admission-policy/version-patch.yaml (ADR 0007).
+  destination:
+    server: https://kubernetes.default.svc
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    # ADR 0008.
+    retry:
+      limit: 10
+      backoff:
+        duration: 10s
+        factor: 2
+        maxDuration: 3m

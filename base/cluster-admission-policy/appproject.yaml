@@ -1,0 +1,18 @@
+apiVersion: argoproj.io/v1alpha1
+kind: AppProject
+metadata:
+  name: cluster-admission-policy
+  namespace: argocd
+spec:
+  description: Cluster-wide ValidatingAdmissionPolicies. Nothing else.
+  sourceRepos:
+    - https://github.com/fam-melcher/kairos-gitops
+  # Cluster-scoped kinds only, so no namespace is a valid destination (ADR 0031).
+  destinations:
+    - server: https://kubernetes.default.svc
+      namespace: ""
+  clusterResourceWhitelist:
+    - group: admissionregistration.k8s.io
+      kind: ValidatingAdmissionPolicy
+    - group: admissionregistration.k8s.io
+      kind: ValidatingAdmissionPolicyBinding
