@@ -1,0 +1,45 @@
+# hostNetwork only for the listed namespace/service-account pairs (ADR 0031).
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicy
+metadata:
+  name: restrict-host-network
+spec:
+  failurePolicy: Fail
+  matchConstraints:
+    resourceRules:
+      - apiGroups: [""]
+        apiVersions: ["v1"]
+        operations: ["CREATE", "UPDATE"]
+        resources: ["pods"]
+  variables:
+    - name: identity
+      expression: >-
+        request.namespace + "/" +
+        (has(object.spec.serviceAccountName) && object.spec.serviceAccountName != ""
+          ? object.spec.serviceAccountName : "default")
+    - name: allowed
+      expression: >-
+        [
+          "kube-system/cilium",
+          "kube-system/cilium-envoy",
+          "kube-system/cilium-operator",
+          "kube-system/kube-vip",
+          "metallb-system/speaker",
+          "ceph-csi-operator-system/ceph-csi-operator-rbd-nodeplugin-sa"
+        ]
+  validations:
+    - expression: >-
+        !has(object.spec.hostNetwork) || !object.spec.hostNetwork ||
+        variables.identity in variables.allowed
+      messageExpression: >-
+        "hostNetwork is not allowed for " + variables.identity +
+        " (allowlist in ValidatingAdmissionPolicy restrict-host-network)"
+      reason: Forbidden
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicyBinding
+metadata:
+  name: restrict-host-network
+spec:
+  policyName: restrict-host-network
+  validationActions: ["Warn", "Audit"]
