@@ -6,6 +6,9 @@ resources:
   - httproute.yaml
   - grafana-rbac.yaml
   - servicemonitor-node-exporter.yaml
+  - servicemonitor-argocd.yaml
+  - podmonitor-cnpg.yaml
+  - scrapeconfig-ceph.yaml
   - probes.yaml
   - rules.yaml
   - dashboard-overview.yaml

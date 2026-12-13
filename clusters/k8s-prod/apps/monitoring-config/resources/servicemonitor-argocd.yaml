@@ -1,0 +1,23 @@
+# Argo CD metrics services (namespace argocd); objects live in monitoring
+# (ADR 0032).
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: argocd
+  namespace: monitoring
+spec:
+  namespaceSelector:
+    matchNames:
+      - argocd
+  selector:
+    matchExpressions:
+      - key: app.kubernetes.io/name
+        operator: In
+        values:
+          - argocd-metrics
+          - argocd-server-metrics
+          - argocd-repo-server
+  endpoints:
+    # argocd-repo-server also has a "server" port; only scrape "metrics".
+    - port: metrics
+      scheme: http

@@ -58,6 +58,8 @@ spec:
     - group: monitoring.coreos.com
       kind: Probe
     - group: monitoring.coreos.com
+      kind: ScrapeConfig
+    - group: monitoring.coreos.com
       kind: PrometheusRule
     - group: gateway.networking.k8s.io
       kind: HTTPRoute
