@@ -1,0 +1,68 @@
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: blackbox-exporter
+  namespace: argocd
+  finalizers:
+    - resources-finalizer.argocd.argoproj.io
+spec:
+  project: monitoring
+  source:
+    # ADR 0032.
+    repoURL: https://prometheus-community.github.io/helm-charts
+    chart: prometheus-blackbox-exporter
+    # targetRevision intentionally absent — supplied per cluster by
+    # clusters/<name>/apps/blackbox-exporter/version-patch.yaml.
+    helm:
+      values: |
+        # Argo names the release after the Application; keep the Service name stable.
+        fullnameOverride: blackbox-exporter
+        config:
+          modules:
+            http_2xx:
+              prober: http
+              timeout: 10s
+              http:
+                preferred_ip_protocol: ip4
+                follow_redirects: true
+            # The API server certificate comes from the k3s cluster CA.
+            http_2xx_k3s_ca:
+              prober: http
+              timeout: 10s
+              http:
+                preferred_ip_protocol: ip4
+                tls_config:
+                  ca_file: /etc/k3s-ca/ca.crt
+            # Login-protected pages answer with a redirect; do not follow it.
+            http_2xx_3xx_no_redirect:
+              prober: http
+              timeout: 10s
+              http:
+                preferred_ip_protocol: ip4
+                follow_redirects: false
+                valid_status_codes: [200, 201, 202, 204, 301, 302, 303, 307, 308]
+        extraConfigmapMounts:
+          - name: k3s-ca
+            mountPath: /etc/k3s-ca
+            configMap: kube-root-ca.crt
+            readOnly: true
+        resources:
+          requests: { cpu: 10m, memory: 32Mi }
+          limits: { cpu: 200m, memory: 64Mi }
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: monitoring
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    # ADR 0008.
+    retry:
+      limit: 10
+      backoff:
+        duration: 10s
+        factor: 2
+        maxDuration: 3m
+    syncOptions:
+      # CreateNamespace=true is NOT set — monitoring-config owns the namespace.
+      - SkipDryRunOnMissingResource=true
