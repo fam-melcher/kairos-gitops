@@ -29,7 +29,8 @@ spec:
           enabled: false
         kubeProxy:
           enabled: false
-        # Its Service would live in kube-system, outside the project destinations.
+        # Its Service would live in kube-system, outside the project destinations;
+        # the CoreDNS ServiceMonitor is in monitoring-config.
         coreDns:
           enabled: false
 
@@ -169,6 +170,48 @@ spec:
           resources:
             requests: { cpu: 20m, memory: 64Mi }
             limits: { cpu: 200m, memory: 256Mi }
+          # Kairos NodeOp and NodeOpUpgrade phases, for the failure alerts.
+          rbac:
+            extraRules:
+              - apiGroups: ["operator.kairos.io"]
+                resources: ["nodeops", "nodeopupgrades"]
+                verbs: ["list", "watch"]
+          customResourceState:
+            enabled: true
+            config:
+              kind: CustomResourceStateMetrics
+              spec:
+                resources:
+                  - groupVersionKind:
+                      group: operator.kairos.io
+                      version: v1alpha1
+                      kind: NodeOp
+                    metricNamePrefix: kairos_nodeop
+                    metrics:
+                      - name: info
+                        help: NodeOp and its phase
+                        each:
+                          type: Info
+                          info:
+                            labelsFromPath:
+                              name: [metadata, name]
+                              namespace: [metadata, namespace]
+                              phase: [status, phase]
+                  - groupVersionKind:
+                      group: operator.kairos.io
+                      version: v1alpha1
+                      kind: NodeOpUpgrade
+                    metricNamePrefix: kairos_nodeopupgrade
+                    metrics:
+                      - name: info
+                        help: NodeOpUpgrade and its phase
+                        each:
+                          type: Info
+                          info:
+                            labelsFromPath:
+                              name: [metadata, name]
+                              namespace: [metadata, namespace]
+                              phase: [status, phase]
 
         # hostNetwork, hostPID and a hostPath mount: runs in its own privileged
         # namespace (ADR 0032).

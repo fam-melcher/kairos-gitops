@@ -146,3 +146,140 @@ spec:
             severity: critical
           annotations:
             summary: No Ceph metrics; the mgr prometheus module is not scraped
+    - name: cert-manager
+      rules:
+        - alert: CertManagerCertificateExpiring
+          expr: |
+            (certmanager_certificate_expiration_timestamp_seconds - time()) < 14 * 86400
+            and (certmanager_certificate_expiration_timestamp_seconds - time()) >= 3 * 86400
+          labels:
+            severity: warning
+          annotations:
+            summary: Certificate {{ $labels.namespace }}/{{ $labels.name }} expires in less than 14 days
+        - alert: CertManagerCertificateExpiringSoon
+          expr: (certmanager_certificate_expiration_timestamp_seconds - time()) < 3 * 86400
+          labels:
+            severity: critical
+          annotations:
+            summary: Certificate {{ $labels.namespace }}/{{ $labels.name }} expires in less than 3 days
+        - alert: CertManagerCertificateNotReady
+          expr: certmanager_certificate_ready_status{condition="False"} == 1
+          for: 15m
+          labels:
+            severity: critical
+          annotations:
+            summary: Certificate {{ $labels.namespace }}/{{ $labels.name }} is not ready
+        - alert: CertManagerMetricsMissing
+          expr: absent(certmanager_certificate_ready_status)
+          for: 15m
+          labels:
+            severity: critical
+          annotations:
+            summary: No cert-manager metrics; the controller is not scraped
+    - name: coredns
+      rules:
+        - alert: CoreDNSServfailHigh
+          expr: |
+            sum(rate(coredns_dns_responses_total{rcode="SERVFAIL"}[5m]))
+              / sum(rate(coredns_dns_responses_total[5m])) > 0.05
+          for: 15m
+          labels:
+            severity: warning
+          annotations:
+            summary: More than 5 % of CoreDNS responses are SERVFAIL
+        - alert: CoreDNSMetricsMissing
+          expr: absent(coredns_dns_responses_total)
+          for: 15m
+          labels:
+            severity: critical
+          annotations:
+            summary: No CoreDNS metrics; kube-dns is not scraped
+    - name: envoy
+      rules:
+        - alert: GatewayUpstream5xxHigh
+          expr: |
+            sum by (envoy_cluster_name) (rate(envoy_cluster_upstream_rq_xx{envoy_response_code_class="5"}[5m]))
+              / sum by (envoy_cluster_name) (rate(envoy_cluster_upstream_rq_xx[5m])) > 0.05
+            and sum by (envoy_cluster_name) (rate(envoy_cluster_upstream_rq_xx{envoy_response_code_class="5"}[5m])) > 0.1
+          for: 10m
+          labels:
+            severity: warning
+          annotations:
+            summary: More than 5 % of upstream responses of gateway cluster {{ $labels.envoy_cluster_name }} are 5xx
+        - alert: EnvoyGatewayMetricsMissing
+          expr: absent(envoy_cluster_upstream_rq_xx)
+          for: 15m
+          labels:
+            severity: critical
+          annotations:
+            summary: No Envoy proxy metrics; the gateway proxies are not scraped
+    - name: kube-vip
+      rules:
+        - alert: KubeVipMetricsMissing
+          expr: absent(kube_vip_build_info)
+          for: 15m
+          labels:
+            severity: critical
+          annotations:
+            summary: No kube-vip metrics; the pods are not scraped
+    - name: metallb
+      rules:
+        # MetalLB's own metrics need a token sent to a self-signed endpoint, so
+        # the symptom is watched instead: a LoadBalancer Service without an IP.
+        - alert: LoadBalancerWithoutAddress
+          expr: |
+            kube_service_spec_type{type="LoadBalancer"}
+              unless on (namespace, service) kube_service_status_load_balancer_ingress
+          for: 10m
+          labels:
+            severity: warning
+          annotations:
+            summary: Service {{ $labels.namespace }}/{{ $labels.service }} has no load balancer address
+    - name: kairos
+      rules:
+        - alert: KairosNodeOpFailed
+          expr: kairos_nodeop_info{phase="Failed"}
+          for: 5m
+          labels:
+            severity: critical
+          annotations:
+            summary: NodeOp {{ $labels.namespace }}/{{ $labels.name }} failed
+        - alert: KairosNodeOpUpgradeFailed
+          expr: kairos_nodeopupgrade_info{phase="Failed"}
+          for: 5m
+          labels:
+            severity: critical
+          annotations:
+            summary: NodeOpUpgrade {{ $labels.namespace }}/{{ $labels.name }} failed
+    - name: cilium
+      rules:
+        - alert: CiliumUnreachableNodes
+          expr: cilium_unreachable_nodes > 0
+          for: 10m
+          labels:
+            severity: warning
+          annotations:
+            summary: Cilium agent {{ $labels.pod }} cannot reach {{ $value }} nodes
+        - alert: CiliumMetricsMissing
+          expr: absent(up{job="monitoring/cilium-agent"})
+          for: 15m
+          labels:
+            severity: critical
+          annotations:
+            summary: No Cilium agent targets; the agents are not scraped
+    - name: harbor
+      rules:
+        - alert: HarborComponentDown
+          expr: harbor_up == 0
+          for: 5m
+          labels:
+            severity: critical
+          annotations:
+            summary: Harbor component {{ $labels.component }} is down
+        - alert: HarborMetricsMissing
+          expr: absent(harbor_up)
+          for: 15m
+          labels:
+            severity: critical
+          annotations:
+            summary: No Harbor metrics; the exporter is not scraped
