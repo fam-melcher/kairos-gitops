@@ -181,6 +181,11 @@ targets, production is estimated at 1.5 to 2 GB RAM.
   or a folder in the `monitoring` app.
 - A separate privileged namespace for node-exporter is one more exception to
   keep in the Pod Security and `hostNetwork` lists.
+- etcd metrics need k3s's `etcd-expose-metrics`, which the `k3s-hardening-v2`
+  NodeOp sets. etcd then serves its metrics over plain HTTP without
+  authentication on port 2381 of every server's node address, so anything in
+  the node network can read them. They carry operational data (leader, database
+  size, latencies), no keys or values; the client port stays TLS-only.
 
 ## Not part of this decision
 
