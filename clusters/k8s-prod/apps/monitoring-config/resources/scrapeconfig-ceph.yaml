@@ -1,0 +1,13 @@
+# External Ceph cluster: the mgr prometheus module on the monitor host.
+apiVersion: monitoring.coreos.com/v1alpha1
+kind: ScrapeConfig
+metadata:
+  name: ceph
+  namespace: monitoring
+spec:
+  jobName: ceph
+  honorLabels: true
+  scheme: HTTP
+  staticConfigs:
+    - targets:
+        - 192.168.30.147:9283

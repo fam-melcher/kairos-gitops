@@ -49,3 +49,100 @@ spec:
             severity: critical
           annotations:
             summary: No probe results; endpoint probing is not running
+    - name: argocd
+      rules:
+        - alert: ArgoCDAppOutOfSync
+          expr: argocd_app_info{sync_status!="Synced"}
+          for: 30m
+          labels:
+            severity: warning
+          annotations:
+            summary: Argo CD app {{ $labels.name }} has been out of sync for 30 minutes
+        - alert: ArgoCDAppDegraded
+          expr: argocd_app_info{health_status=~"Degraded|Missing"}
+          for: 15m
+          labels:
+            severity: critical
+          annotations:
+            summary: Argo CD app {{ $labels.name }} is {{ $labels.health_status }}
+        - alert: ArgoCDAppNotHealthy
+          expr: argocd_app_info{health_status!~"Healthy|Degraded|Missing"}
+          for: 30m
+          labels:
+            severity: warning
+          annotations:
+            summary: Argo CD app {{ $labels.name }} is {{ $labels.health_status }} for 30 minutes
+        - alert: ArgoCDMetricsMissing
+          expr: absent(argocd_app_info)
+          for: 10m
+          labels:
+            severity: critical
+          annotations:
+            summary: No Argo CD metrics; the application controller is not scraped
+    - name: cnpg
+      rules:
+        - alert: CNPGInstanceDown
+          expr: cnpg_collector_up == 0
+          for: 5m
+          labels:
+            severity: critical
+          annotations:
+            summary: PostgreSQL instance {{ $labels.pod }} of cluster {{ $labels.cluster }} is down
+        - alert: CNPGHarborMetricsMissing
+          expr: absent(cnpg_collector_up{namespace="harbor"})
+          for: 10m
+          labels:
+            severity: critical
+          annotations:
+            summary: No CloudNativePG metrics from the harbor database
+        - alert: CNPGKeycloakMetricsMissing
+          expr: absent(cnpg_collector_up{namespace="keycloak"})
+          for: 10m
+          labels:
+            severity: critical
+          annotations:
+            summary: No CloudNativePG metrics from the keycloak database
+    - name: ceph
+      rules:
+        - alert: CephHealthWarning
+          expr: ceph_health_status == 1
+          for: 15m
+          labels:
+            severity: warning
+          annotations:
+            summary: Ceph health is WARN
+        - alert: CephHealthError
+          expr: ceph_health_status == 2
+          for: 5m
+          labels:
+            severity: critical
+          annotations:
+            summary: Ceph health is ERR
+        - alert: CephOSDDown
+          expr: ceph_osd_up == 0
+          for: 5m
+          labels:
+            severity: critical
+          annotations:
+            summary: Ceph {{ $labels.ceph_daemon }} is down
+        - alert: CephClusterAlmostFull
+          expr: ceph_cluster_total_used_bytes / ceph_cluster_total_bytes > 0.75
+          for: 15m
+          labels:
+            severity: warning
+          annotations:
+            summary: Ceph cluster is over 75 % full
+        - alert: CephClusterFull
+          expr: ceph_cluster_total_used_bytes / ceph_cluster_total_bytes > 0.85
+          for: 5m
+          labels:
+            severity: critical
+          annotations:
+            summary: Ceph cluster is over 85 % full
+        - alert: CephMetricsMissing
+          expr: absent(ceph_health_status)
+          for: 10m
+          labels:
+            severity: critical
+          annotations:
+            summary: No Ceph metrics; the mgr prometheus module is not scraped
