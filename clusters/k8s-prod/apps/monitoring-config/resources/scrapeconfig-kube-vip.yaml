@@ -1,0 +1,25 @@
+# kube-vip serves metrics on :2112 but declares no container port, which a
+# PodMonitor needs, so the address is built from the pod IP. Host network.
+apiVersion: monitoring.coreos.com/v1alpha1
+kind: ScrapeConfig
+metadata:
+  name: kube-vip
+  namespace: monitoring
+spec:
+  jobName: kube-vip
+  scheme: HTTP
+  kubernetesSDConfigs:
+    - role: Pod
+      namespaces:
+        names: [kube-system]
+  relabelings:
+    - sourceLabels: [__meta_kubernetes_pod_label_app_kubernetes_io_name]
+      regex: kube-vip
+      action: keep
+    - sourceLabels: [__meta_kubernetes_pod_ip]
+      targetLabel: __address__
+      replacement: $1:2112
+    - sourceLabels: [__meta_kubernetes_pod_node_name]
+      targetLabel: node
+    - sourceLabels: [__meta_kubernetes_pod_name]
+      targetLabel: pod
