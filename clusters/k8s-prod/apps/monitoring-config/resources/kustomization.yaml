@@ -13,6 +13,7 @@ resources:
   - servicemonitor-coredns.yaml
   - monitors-envoy-gateway.yaml
   - scrapeconfig-kube-vip.yaml
+  - scrapeconfig-etcd.yaml
   - monitors-cilium.yaml
   - servicemonitor-harbor.yaml
   - probes.yaml

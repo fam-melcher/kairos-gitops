@@ -1,0 +1,21 @@
+# Embedded etcd on every server: plain-HTTP metrics port from
+# etcd-expose-metrics (k3s-hardening-v2 NodeOp).
+apiVersion: monitoring.coreos.com/v1alpha1
+kind: ScrapeConfig
+metadata:
+  name: etcd
+  namespace: monitoring
+spec:
+  jobName: etcd
+  scheme: HTTP
+  kubernetesSDConfigs:
+    - role: Node
+  relabelings:
+    - sourceLabels: [__meta_kubernetes_node_label_node_role_kubernetes_io_etcd]
+      regex: "true"
+      action: keep
+    - sourceLabels: [__meta_kubernetes_node_address_InternalIP]
+      targetLabel: __address__
+      replacement: $1:2381
+    - sourceLabels: [__meta_kubernetes_node_name]
+      targetLabel: node

@@ -105,8 +105,10 @@ cnpg-system and the other scraped namespaces are not part of this change. They
 come with the default-deny enforcement of ADR 0029. Only the Prometheus egress
 to the Ceph mgr is allowed explicitly.
 
-Not covered: etcd metrics. They need the k3s flag `etcd-expose-metrics`, set
-through a NodeOp and a reboot round; this waits for the next k3s config change.
+etcd: every server's embedded etcd on plain HTTP :2381 of the node address,
+enabled by `etcd-expose-metrics` in the `k3s-hardening-v2` NodeOp and found
+through node discovery (`ScrapeConfig` `etcd`). A node joined without that
+NodeOp has no listener there and raises `EtcdMemberDown`.
 
 Until the metrics ports are listed in policies, Prometheus egress to all pods
 and blackbox egress to `world` on 443 are deliberately broad.
