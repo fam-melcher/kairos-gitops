@@ -1,0 +1,17 @@
+# The chart's own CoreDNS Service would live in kube-system; k3s already has
+# kube-dns there (ADR 0032).
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: coredns
+  namespace: monitoring
+spec:
+  namespaceSelector:
+    matchNames:
+      - kube-system
+  selector:
+    matchLabels:
+      k8s-app: kube-dns
+  endpoints:
+    - port: metrics
+      scheme: http

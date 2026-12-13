@@ -55,6 +55,10 @@ spec:
             resources:
               requests: { cpu: 50m, memory: 64Mi }
               limits: { cpu: 500m, memory: 256Mi }
+        exporter:
+          resources:
+            requests: { cpu: 50m, memory: 64Mi }
+            limits: { cpu: 200m, memory: 128Mi }
         portal:
           resources:
             requests: { cpu: 50m, memory: 64Mi }
@@ -104,8 +108,12 @@ spec:
           imageChartStorage:
             type: filesystem
 
+        # Scraped by a ServiceMonitor in monitoring (ADR 0032); the chart's own
+        # stays off.
         metrics:
-          enabled: false
+          enabled: true
+          serviceMonitor:
+            enabled: false
   destination:
     server: https://kubernetes.default.svc
     namespace: harbor
