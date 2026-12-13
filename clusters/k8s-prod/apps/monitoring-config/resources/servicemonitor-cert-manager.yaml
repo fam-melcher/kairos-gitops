@@ -1,0 +1,26 @@
+# cert-manager metrics services (namespace cert-manager); objects live in
+# monitoring (ADR 0032).
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: cert-manager
+  namespace: monitoring
+spec:
+  namespaceSelector:
+    matchNames:
+      - cert-manager
+  selector:
+    matchExpressions:
+      - key: app.kubernetes.io/name
+        operator: In
+        values:
+          - cert-manager
+          - cainjector
+          - webhook
+  endpoints:
+    # The webhook Service calls its metrics port "metrics", the others
+    # "http-metrics".
+    - port: http-metrics
+      scheme: http
+    - port: metrics
+      scheme: http

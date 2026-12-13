@@ -9,6 +9,12 @@ resources:
   - servicemonitor-argocd.yaml
   - podmonitor-cnpg.yaml
   - scrapeconfig-ceph.yaml
+  - servicemonitor-cert-manager.yaml
+  - servicemonitor-coredns.yaml
+  - monitors-envoy-gateway.yaml
+  - podmonitor-kube-vip.yaml
+  - monitors-cilium.yaml
+  - servicemonitor-harbor.yaml
   - probes.yaml
   - rules.yaml
   - dashboard-overview.yaml
