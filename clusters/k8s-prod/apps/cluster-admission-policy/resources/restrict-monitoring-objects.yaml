@@ -1,0 +1,33 @@
+# Prometheus Operator objects only in the namespace monitoring (ADR 0032).
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicy
+metadata:
+  name: restrict-monitoring-objects
+spec:
+  failurePolicy: Fail
+  matchConstraints:
+    resourceRules:
+      - apiGroups: ["monitoring.coreos.com"]
+        apiVersions: ["*"]
+        operations: ["CREATE", "UPDATE"]
+        resources:
+          - servicemonitors
+          - podmonitors
+          - prometheusrules
+          - probes
+          - scrapeconfigs
+          - alertmanagerconfigs
+  validations:
+    - expression: object.metadata.namespace == "monitoring"
+      messageExpression: >-
+        object.kind + " " + object.metadata.name + " in namespace " +
+        object.metadata.namespace + " is not allowed; monitoring objects belong in namespace monitoring"
+      reason: Forbidden
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicyBinding
+metadata:
+  name: restrict-monitoring-objects
+spec:
+  policyName: restrict-monitoring-objects
+  validationActions: ["Warn", "Audit"]

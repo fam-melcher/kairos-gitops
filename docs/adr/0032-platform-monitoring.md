@@ -110,7 +110,11 @@ What must be monitored:
   step, out of git, as with [ADR 0023](0023-self-hosted-github-runners-with-workload-identity.md)
   and [ADR 0024](0024-harbor-registry-with-grype.md). The chart references it
   through `admin.existingSecret`, and the step goes into the rebuild runbook.
-  Grafana login through Keycloak OIDC is a follow-up.
+  Grafana users log in through Keycloak OIDC (client `grafana`, created by
+  hand). Dedicated groups `grafana-admins`, `grafana-editors` and
+  `grafana-viewers` map to client roles of that client, and only those roles
+  go into the token. Role mapping is strict: no role, no login. The local
+  admin stays as break-glass at `/login?disableAutoLogin=true`.
 
 ### Argo CD ordering
 
@@ -151,6 +155,11 @@ targets, production is estimated at 1.5 to 2 GB RAM.
 
 ## Consequences
 
+- The rollout is phased. The first phase covers nodes, workloads, PVCs,
+  endpoints and TLS; component metrics, their metrics-port policies and the
+  remaining rules follow. Until then, Prometheus and blackbox egress is
+  deliberately broad. The runbook `docs/runbooks/monitoring.md` keeps the
+  current coverage.
 - Until Alertmanager has a receiver, alerts are only visible in Prometheus
   and Grafana. Nothing notifies anyone yet.
 - Monitoring inside the cluster fails together with the cluster. A check

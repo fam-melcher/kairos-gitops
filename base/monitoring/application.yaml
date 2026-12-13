@@ -1,0 +1,206 @@
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: monitoring
+  namespace: argocd
+  finalizers:
+    - resources-finalizer.argocd.argoproj.io
+spec:
+  project: monitoring
+  source:
+    # ADR 0032.
+    repoURL: https://prometheus-community.github.io/helm-charts
+    chart: kube-prometheus-stack
+    # targetRevision intentionally absent — supplied per cluster by
+    # clusters/<name>/apps/monitoring/version-patch.yaml.
+    helm:
+      values: |
+        # k3s runs these in the main process; they have no scrape endpoints.
+        # etcd metrics need a k3s flag (follow-up).
+        defaultRules:
+          rules:
+            # Our own PVC rules apply the ADR 0032 thresholds.
+            kubernetesStorage: false
+        kubeEtcd:
+          enabled: false
+        kubeControllerManager:
+          enabled: false
+        kubeScheduler:
+          enabled: false
+        kubeProxy:
+          enabled: false
+        # Its Service would live in kube-system, outside the project destinations.
+        coreDns:
+          enabled: false
+
+        prometheus:
+          prometheusSpec:
+            retention: 15d
+            retentionSize: 16GB
+            # Platform monitoring objects live in monitoring only (ADR 0032).
+            serviceMonitorNamespaceSelector: &monitoringOnly
+              matchLabels:
+                kubernetes.io/metadata.name: monitoring
+            podMonitorNamespaceSelector: *monitoringOnly
+            probeNamespaceSelector: *monitoringOnly
+            scrapeConfigNamespaceSelector: *monitoringOnly
+            ruleNamespaceSelector: *monitoringOnly
+            # Pick up objects without the Helm release label.
+            serviceMonitorSelectorNilUsesHelmValues: false
+            podMonitorSelectorNilUsesHelmValues: false
+            probeSelectorNilUsesHelmValues: false
+            scrapeConfigSelectorNilUsesHelmValues: false
+            ruleSelectorNilUsesHelmValues: false
+            storageSpec:
+              volumeClaimTemplate:
+                spec:
+                  storageClassName: standard-rwo
+                  accessModes: ["ReadWriteOnce"]
+                  resources:
+                    requests:
+                      storage: 20Gi
+            resources:
+              requests: { cpu: 200m, memory: 1Gi }
+              limits: { cpu: "1", memory: 2Gi }
+
+        alertmanager:
+          alertmanagerSpec:
+            alertmanagerConfigNamespaceSelector:
+              matchLabels:
+                kubernetes.io/metadata.name: monitoring
+            storage:
+              volumeClaimTemplate:
+                spec:
+                  storageClassName: standard-rwo
+                  accessModes: ["ReadWriteOnce"]
+                  resources:
+                    requests:
+                      storage: 1Gi
+            resources:
+              requests: { cpu: 10m, memory: 32Mi }
+              limits: { cpu: 200m, memory: 128Mi }
+
+        grafana:
+          # Secret created by hand in the monitoring namespace (ADR 0032).
+          admin:
+            existingSecret: grafana-admin
+            userKey: admin-user
+            passwordKey: admin-password
+          persistence:
+            enabled: true
+            storageClassName: standard-rwo
+            accessModes: ["ReadWriteOnce"]
+            size: 1Gi
+          # RWO volume: a rolling update would hit Multi-Attach.
+          deploymentStrategy:
+            type: Recreate
+          # The chart's Role also grants Secrets. monitoring-config holds a
+          # ConfigMap-only Role for the sidecars instead (ADR 0032).
+          rbac:
+            create: false
+          testFramework:
+            enabled: false
+          # fsGroup covers ownership; the root init container fails Pod Security
+          # restricted.
+          initChownData:
+            enabled: false
+          # Secret created by hand (ADR 0032).
+          envValueFrom:
+            GF_AUTH_GENERIC_OAUTH_CLIENT_SECRET:
+              secretKeyRef:
+                name: grafana-oidc
+                key: client-secret
+          grafana.ini:
+            server:
+              root_url: https://grafana.k8s-prod.home.fam-melcher.net
+            auth.anonymous:
+              enabled: false
+            auth.basic:
+              enabled: false
+            # The login form stays reachable at /login?disableAutoLogin=true for the
+            # break-glass admin.
+            auth:
+              disable_login_form: false
+            # Keycloak client roles of client grafana, no group claim (ADR 0032).
+            auth.generic_oauth:
+              enabled: true
+              name: Keycloak
+              client_id: grafana
+              scopes: openid profile email
+              auth_url: https://keycloak.k8s-prod.home.fam-melcher.net/realms/fam-melcher/protocol/openid-connect/auth
+              token_url: https://keycloak.k8s-prod.home.fam-melcher.net/realms/fam-melcher/protocol/openid-connect/token
+              api_url: https://keycloak.k8s-prod.home.fam-melcher.net/realms/fam-melcher/protocol/openid-connect/userinfo
+              use_pkce: true
+              role_attribute_path: >-
+                contains(resource_access.grafana.roles[*], 'admin') && 'Admin' ||
+                contains(resource_access.grafana.roles[*], 'editor') && 'Editor' ||
+                contains(resource_access.grafana.roles[*], 'viewer') && 'Viewer'
+              role_attribute_strict: true
+              allow_assign_grafana_admin: false
+              skip_org_role_sync: false
+              allow_sign_up: true
+              auto_login: true
+          sidecar:
+            dashboards:
+              enabled: true
+              label: grafana_dashboard
+              # Namespaced Role, ConfigMaps only, never Secrets (ADR 0032).
+              searchNamespace: monitoring
+              resource: configmap
+            datasources:
+              enabled: true
+              searchNamespace: monitoring
+              resource: configmap
+          resources:
+            requests: { cpu: 100m, memory: 512Mi }
+            limits: { cpu: 500m, memory: 1Gi }
+
+        prometheusOperator:
+          admissionWebhooks:
+            patch:
+              resources:
+                requests: { cpu: 10m, memory: 32Mi }
+                limits: { cpu: 100m, memory: 64Mi }
+          resources:
+            requests: { cpu: 50m, memory: 64Mi }
+            limits: { cpu: 200m, memory: 256Mi }
+
+        kube-state-metrics:
+          resources:
+            requests: { cpu: 20m, memory: 64Mi }
+            limits: { cpu: 200m, memory: 256Mi }
+
+        # hostNetwork, hostPID and a hostPath mount: runs in its own privileged
+        # namespace (ADR 0032).
+        prometheus-node-exporter:
+          namespaceOverride: node-exporter
+          serviceAccount:
+            name: node-exporter
+          # The chart would put the ServiceMonitor into node-exporter; it lives in
+          # monitoring-config instead.
+          prometheus:
+            monitor:
+              enabled: false
+          resources:
+            requests: { cpu: 20m, memory: 32Mi }
+            limits: { cpu: 200m, memory: 64Mi }
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: monitoring
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    # ADR 0008: the chart carries Probe and PrometheusRule objects whose CRDs
+    # arrive in the same sync.
+    retry:
+      limit: 10
+      backoff:
+        duration: 10s
+        factor: 2
+        maxDuration: 3m
+    syncOptions:
+      # CreateNamespace=true is NOT set — monitoring-config owns the namespaces.
+      # The operator CRDs exceed the client-side apply annotation limit (ADR 0032).
+      - ServerSideApply=true
+      - SkipDryRunOnMissingResource=true

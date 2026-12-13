@@ -25,7 +25,8 @@ spec:
           "kube-system/cilium-operator",
           "kube-system/kube-vip",
           "metallb-system/speaker",
-          "ceph-csi-operator-system/ceph-csi-operator-rbd-nodeplugin-sa"
+          "ceph-csi-operator-system/ceph-csi-operator-rbd-nodeplugin-sa",
+          "node-exporter/node-exporter"
         ]
   validations:
     - expression: >-

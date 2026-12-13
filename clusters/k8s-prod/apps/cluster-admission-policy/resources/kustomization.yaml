@@ -3,3 +3,4 @@ kind: Kustomization
 
 resources:
   - restrict-host-network.yaml
+  - restrict-monitoring-objects.yaml
