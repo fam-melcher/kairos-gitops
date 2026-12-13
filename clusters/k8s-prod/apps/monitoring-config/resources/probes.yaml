@@ -1,0 +1,48 @@
+apiVersion: monitoring.coreos.com/v1
+kind: Probe
+metadata:
+  name: platform-endpoints
+  namespace: monitoring
+spec:
+  interval: 60s
+  module: http_2xx
+  prober:
+    url: blackbox-exporter.monitoring.svc:9115
+  targets:
+    staticConfig:
+      static:
+        - https://harbor.k8s-prod.home.fam-melcher.net/api/v2.0/ping
+        - https://keycloak.k8s-prod.home.fam-melcher.net/realms/fam-melcher/.well-known/openid-configuration
+---
+# Hubble answers with a redirect to the login; the module does not follow it.
+apiVersion: monitoring.coreos.com/v1
+kind: Probe
+metadata:
+  name: hubble
+  namespace: monitoring
+spec:
+  interval: 60s
+  module: http_2xx_3xx_no_redirect
+  prober:
+    url: blackbox-exporter.monitoring.svc:9115
+  targets:
+    staticConfig:
+      static:
+        - https://hubble.k8s-prod.home.fam-melcher.net/
+---
+# The API server certificate comes from the k3s cluster CA (mounted from
+# kube-root-ca.crt). /readyz answers anonymously.
+apiVersion: monitoring.coreos.com/v1
+kind: Probe
+metadata:
+  name: kube-apiserver
+  namespace: monitoring
+spec:
+  interval: 60s
+  module: http_2xx_k3s_ca
+  prober:
+    url: blackbox-exporter.monitoring.svc:9115
+  targets:
+    staticConfig:
+      static:
+        - https://k8s-prod.home.fam-melcher.net:6443/readyz

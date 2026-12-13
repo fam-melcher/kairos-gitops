@@ -1,0 +1,19 @@
+# The chart would render this in node-exporter; monitoring objects live in
+# monitoring (ADR 0032).
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: node-exporter
+  namespace: monitoring
+spec:
+  jobLabel: jobLabel
+  namespaceSelector:
+    matchNames:
+      - node-exporter
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: prometheus-node-exporter
+      app.kubernetes.io/instance: monitoring
+  endpoints:
+    - port: http-metrics
+      scheme: http

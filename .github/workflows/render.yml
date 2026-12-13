@@ -62,3 +62,51 @@ jobs:
             clusters=$((clusters + 1))
           done
           [ "${clusters}" -ge 2 ] || { echo "expected at least 2 clusters, saw ${clusters}"; exit 1; }
+
+  # The operator's webhook checks rule syntax only at sync time; this catches
+  # it before merge (ADR 0032).
+  promtool-rules:
+    runs-on: ubuntu-26.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.15"
+
+      - name: Install PyYAML
+        run: python3 -m pip install --quiet 'pyyaml==6.0.4'
+
+      - uses: ./.github/actions/kustomize
+
+      - name: Install promtool v3.17.0
+        run: |
+          set -euo pipefail
+          # linux/amd64 tarball and its published checksum, as in the kustomize action.
+          [ "$(uname -m)" = "x86_64" ] || { echo "pinned amd64 release; runner is $(uname -m)"; exit 1; }
+          tmp="$(mktemp -d)"
+          curl -fsSL -o "${tmp}/prometheus.tar.gz" \
+            https://github.com/prometheus/prometheus/releases/download/v3.17.0/prometheus-3.17.0.linux-amd64.tar.gz
+          echo "9a73a05033c76ccec9dba2285eabdd897d347186908fa79417356f915fdb9427  ${tmp}/prometheus.tar.gz" | sha256sum -c -
+          tar -xzf "${tmp}/prometheus.tar.gz" -C "${tmp}" --strip-components=1 prometheus-3.17.0.linux-amd64/promtool
+          sudo install -m 0755 "${tmp}/promtool" /usr/local/bin/promtool
+          rm -rf "${tmp}"
+          promtool --version
+
+      - name: Check every PrometheusRule
+        run: |
+          set -euo pipefail
+          kustomize build clusters/k8s-prod/apps/monitoring-config/resources > rendered.yaml
+          python3 - <<'PY'
+          import yaml
+          n = 0
+          for doc in yaml.safe_load_all(open("rendered.yaml")):
+              if doc and doc.get("kind") == "PrometheusRule":
+                  n += 1
+                  name = doc["metadata"]["name"]
+                  yaml.safe_dump(doc["spec"], open(f"rules-{name}.yaml", "w"))
+          assert n >= 1, "no PrometheusRule rendered"
+          print(f"extracted {n} PrometheusRule objects")
+          PY
+          promtool check rules rules-*.yaml
