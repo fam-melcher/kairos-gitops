@@ -33,7 +33,26 @@ spec:
         # Policies only log verdicts (ADR 0029); see its exit criteria.
         policyAuditMode: true
 
+        # Scraped by ServiceMonitors in monitoring (ADR 0032); the chart's own
+        # ServiceMonitors stay off.
+        prometheus:
+          enabled: true
+        operator:
+          prometheus:
+            enabled: true
+        envoy:
+          prometheus:
+            enabled: true
+
         hubble:
+          metrics:
+            enabled:
+              - dns
+              - drop
+              - tcp
+              - flow
+              - port-distribution
+              - icmp
           export:
             # AUDIT verdicts, kept on each node (ADR 0029).
             static:

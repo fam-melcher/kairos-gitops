@@ -130,6 +130,12 @@ What must be monitored:
   charts render (CRDs, ClusterRoles and bindings, the operator's admission
   webhook configurations) and allows the destinations `monitoring` and
   `node-exporter`.
+- MetalLB is not scraped. Its metrics endpoint is HTTPS with a self-signed
+  certificate behind token authentication, so a scrape would send the
+  Prometheus token to an endpoint whose certificate cannot be checked. The
+  alert `LoadBalancerWithoutAddress` covers the failure that matters, and the
+  default workload rules cover the controller and speakers. Revisit when
+  MetalLB serves a certificate that can be verified.
 
 ## Alternatives considered
 
@@ -156,8 +162,9 @@ targets, production is estimated at 1.5 to 2 GB RAM.
 ## Consequences
 
 - The rollout is phased. The first phase covers nodes, workloads, PVCs,
-  endpoints and TLS; component metrics, their metrics-port policies and the
-  remaining rules follow. Until then, Prometheus and blackbox egress is
+  endpoints and TLS; component metrics and the remaining rules follow. The
+  metrics-port policies in the scraped namespaces come with the default-deny
+  enforcement of ADR 0029; until then, Prometheus and blackbox egress is
   deliberately broad. The runbook `docs/runbooks/monitoring.md` keeps the
   current coverage.
 - Until Alertmanager has a receiver, alerts are only visible in Prometheus

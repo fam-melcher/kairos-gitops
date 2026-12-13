@@ -1,0 +1,17 @@
+# kube-vip serves metrics on :2112 but declares no container port, so the
+# monitor addresses the port by number. Host network.
+apiVersion: monitoring.coreos.com/v1
+kind: PodMonitor
+metadata:
+  name: kube-vip
+  namespace: monitoring
+spec:
+  namespaceSelector:
+    matchNames:
+      - kube-system
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: kube-vip
+  podMetricsEndpoints:
+    - portNumber: 2112
+      scheme: http

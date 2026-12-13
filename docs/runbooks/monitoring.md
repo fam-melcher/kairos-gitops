@@ -82,21 +82,31 @@ still works.
 ## Coverage
 
 Covered: nodes, workloads, PVCs, endpoints and TLS expiry (phase 1), plus
-Argo CD, CloudNativePG (harbor, keycloak and the operator) and the external
-Ceph cluster (mgr prometheus module on the monitor host, port 9283).
+Argo CD, CloudNativePG (harbor, keycloak and the operator), the external Ceph
+cluster (mgr prometheus module on the monitor host, port 9283), cert-manager,
+CoreDNS, Envoy Gateway (controller and proxies), kube-vip, Cilium (agent,
+operator, Envoy and Hubble), Harbor, and Kairos NodeOp and NodeOpUpgrade
+phases (kube-state-metrics custom resource state).
 
-Ingress-side policies for the metrics ports in argocd, harbor, keycloak and
-cnpg-system are not part of this change. They come with the default-deny
-enforcement of ADR 0029. Only the Prometheus egress to the Ceph mgr is
-allowed explicitly.
+MetalLB is watched by its symptom only: `LoadBalancerWithoutAddress` fires for
+a LoadBalancer Service that has no address. Its own metrics endpoint is HTTPS
+with a self-signed certificate behind token authentication, and scraping it
+would send the Prometheus token to an endpoint whose certificate cannot be
+checked.
 
-Phase 2, not covered yet:
+`KairosNodeOpFailed` and `KairosNodeOpUpgradeFailed` stay firing as long as
+the object is `Failed`. The operator never deletes NodeOps (ADR 0016); the
+only way one goes is a reviewed removal from git, which the `node-config` app
+prunes. So the alert clears when the fix ships as a superseding NodeOp that
+replaces the failed one in git. Never delete NodeOp Jobs to silence it.
 
-- Component ServiceMonitors and their metrics-port policies: Cilium and
-  Hubble, cert-manager, Harbor, kube-vip, MetalLB, Envoy Gateway.
-- etcd metrics (needs a k3s flag).
-- NodeOp rules.
-- CoreDNS.
+Ingress-side policies for the metrics ports in argocd, harbor, keycloak,
+cnpg-system and the other scraped namespaces are not part of this change. They
+come with the default-deny enforcement of ADR 0029. Only the Prometheus egress
+to the Ceph mgr is allowed explicitly.
 
-Until phase 2 lists the metrics ports, Prometheus egress to all pods and
-blackbox egress to `world` on 443 are deliberately broad.
+Not covered: etcd metrics. They need the k3s flag `etcd-expose-metrics`, set
+through a NodeOp and a reboot round; this waits for the next k3s config change.
+
+Until the metrics ports are listed in policies, Prometheus egress to all pods
+and blackbox egress to `world` on 443 are deliberately broad.
