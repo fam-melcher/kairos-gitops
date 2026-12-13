@@ -39,11 +39,13 @@ List-valued keys use `+`, so they append to the OIDC and Pod Security flags
 instead of replacing them. The NodeOp targets control-plane nodes, which are all
 nodes today; a worker pool would need the kubelet part on its own.
 
+`EventRateLimit` followed later (2026-12-13): its configuration lives in the
+admission configuration file that the Pod Security NodeOp owns, so
+`k3s-pod-security-v3` adds it there with the guide's server limit (qps 5000,
+burst 20000) and turns the plugin on next to `NodeRestriction`.
+
 Not done:
 
-- `EventRateLimit`: its configuration has to live in the admission
-  configuration file that `k3s-pod-security-v2` owns. It follows the next time
-  that NodeOp changes anyway, rather than costing a reboot round of its own.
 - `AlwaysPullImages` and `request-timeout`: the guide marks both permissive.
   The first ties every pod start to the registry.
 - Secrets encryption: [ADR 0027](0027-k3s-secrets-encryption.md), because an
