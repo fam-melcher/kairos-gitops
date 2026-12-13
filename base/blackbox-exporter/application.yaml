@@ -25,12 +25,16 @@ spec:
               http:
                 preferred_ip_protocol: ip4
                 follow_redirects: true
-            # The API server certificate comes from the k3s cluster CA.
+            # The API server certificate comes from the k3s cluster CA. Anonymous
+            # access is off, so an answering API server returns 401; this probe
+            # checks reachability through the VIP and TLS, readiness comes from
+            # the apiserver scrape.
             http_2xx_k3s_ca:
               prober: http
               timeout: 10s
               http:
                 preferred_ip_protocol: ip4
+                valid_status_codes: [200, 401]
                 tls_config:
                   ca_file: /etc/k3s-ca/ca.crt
             # Login-protected pages answer with a redirect; do not follow it.
