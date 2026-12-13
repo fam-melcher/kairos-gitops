@@ -81,16 +81,21 @@ still works.
 
 ## Coverage
 
-Phase 1 covers nodes, workloads, PVCs, endpoints and TLS expiry.
+Covered: nodes, workloads, PVCs, endpoints and TLS expiry (phase 1), plus
+Argo CD, CloudNativePG (harbor, keycloak and the operator) and the external
+Ceph cluster (mgr prometheus module on the monitor host, port 9283).
+
+Ingress-side policies for the metrics ports in argocd, harbor, keycloak and
+cnpg-system are not part of this change. They come with the default-deny
+enforcement of ADR 0029. Only the Prometheus egress to the Ceph mgr is
+allowed explicitly.
 
 Phase 2, not covered yet:
 
 - Component ServiceMonitors and their metrics-port policies: Cilium and
-  Hubble, cert-manager, Argo CD, CloudNativePG, Harbor, kube-vip, MetalLB,
-  Envoy Gateway.
-- Ceph mgr metrics.
+  Hubble, cert-manager, Harbor, kube-vip, MetalLB, Envoy Gateway.
 - etcd metrics (needs a k3s flag).
-- Argo CD and NodeOp rules.
+- NodeOp rules.
 - CoreDNS.
 
 Until phase 2 lists the metrics ports, Prometheus egress to all pods and
