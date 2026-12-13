@@ -181,9 +181,10 @@ spec:
           prometheus:
             monitor:
               enabled: false
+          # Scrapes are short CPU bursts; 200m throttled them on every node.
           resources:
             requests: { cpu: 20m, memory: 32Mi }
-            limits: { cpu: 200m, memory: 64Mi }
+            limits: { cpu: 500m, memory: 64Mi }
   destination:
     server: https://kubernetes.default.svc
     namespace: monitoring
