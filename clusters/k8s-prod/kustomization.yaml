@@ -34,3 +34,6 @@ resources:
   - apps/arc-homelab-l
   - apps/harbor-config
   - apps/harbor
+  - apps/monitoring-config
+  - apps/monitoring
+  - apps/blackbox-exporter

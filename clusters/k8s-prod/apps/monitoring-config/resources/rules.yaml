@@ -1,0 +1,51 @@
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: platform-rules
+  namespace: monitoring
+spec:
+  groups:
+    - name: platform
+      rules:
+        - alert: PVCAlmostFull
+          expr: |
+            max by (namespace, persistentvolumeclaim) (
+              kubelet_volume_stats_used_bytes / kubelet_volume_stats_capacity_bytes
+            ) > 0.8
+          for: 15m
+          labels:
+            severity: warning
+          annotations:
+            summary: PVC {{ $labels.namespace }}/{{ $labels.persistentvolumeclaim }} is over 80 % full
+        - alert: PVCFull
+          expr: |
+            max by (namespace, persistentvolumeclaim) (
+              kubelet_volume_stats_used_bytes / kubelet_volume_stats_capacity_bytes
+            ) > 0.9
+          for: 5m
+          labels:
+            severity: critical
+          annotations:
+            summary: PVC {{ $labels.namespace }}/{{ $labels.persistentvolumeclaim }} is over 90 % full
+        - alert: EndpointDown
+          expr: probe_success == 0
+          for: 3m
+          labels:
+            severity: critical
+          annotations:
+            summary: Endpoint {{ $labels.instance }} is not reachable
+        - alert: CertificateExpiresSoon
+          expr: |
+            probe_ssl_earliest_cert_expiry > 0
+            and (probe_ssl_earliest_cert_expiry - time()) < 14 * 86400
+          labels:
+            severity: warning
+          annotations:
+            summary: Certificate of {{ $labels.instance }} expires in less than 14 days
+        - alert: ProbesMissing
+          expr: absent(probe_success)
+          for: 10m
+          labels:
+            severity: critical
+          annotations:
+            summary: No probe results; endpoint probing is not running
