@@ -12,7 +12,8 @@ config drop-in on every server, like the OIDC and Pod Security settings.
 
 ## Decision
 
-One persistent NodeOp, `k3s-hardening` (ADR 0016), writes a drop-in with the
+One persistent NodeOp, `k3s-hardening` (ADR 0016; `k3s-hardening-v2` since
+it also sets `etcd-expose-metrics` for ADR 0032), writes a drop-in with the
 guide's flags for k3s v1.29 and newer:
 
 - `protect-kernel-defaults`: the kubelet refuses to start when the kernel
