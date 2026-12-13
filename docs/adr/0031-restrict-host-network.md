@@ -10,7 +10,7 @@ sniff or impersonate node-local endpoints (the EKS Pod Identity research of
 2025 is one example) and bypasses pod network policy.
 
 Pod Security Admission already enforces `restricted` cluster-wide (see
-`node-ops/k3s-pod-security-v2.yaml`), which forbids `hostNetwork`. Two gaps
+`node-ops/k3s-pod-security-v3.yaml`), which forbids `hostNetwork`. Two gaps
 remain:
 
 - `kube-system` is exempt from Pod Security.
