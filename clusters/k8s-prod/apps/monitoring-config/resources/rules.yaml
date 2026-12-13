@@ -283,3 +283,46 @@ spec:
             severity: critical
           annotations:
             summary: No Harbor metrics; the exporter is not scraped
+    - name: etcd
+      rules:
+        - alert: EtcdMemberDown
+          expr: up{job="etcd"} == 0
+          for: 5m
+          labels:
+            severity: critical
+          annotations:
+            summary: etcd on {{ $labels.node }} is not reachable
+        - alert: EtcdNoLeader
+          expr: etcd_server_has_leader == 0
+          for: 1m
+          labels:
+            severity: critical
+          annotations:
+            summary: etcd on {{ $labels.node }} has no leader
+        - alert: EtcdFrequentLeaderChanges
+          expr: increase(etcd_server_leader_changes_seen_total[1h]) > 3
+          labels:
+            severity: warning
+          annotations:
+            summary: etcd on {{ $labels.node }} saw more than 3 leader changes in an hour
+        - alert: EtcdDatabaseAlmostFull
+          expr: etcd_mvcc_db_total_size_in_bytes / etcd_server_quota_backend_bytes > 0.8
+          for: 10m
+          labels:
+            severity: warning
+          annotations:
+            summary: etcd database on {{ $labels.node }} is above 80 % of its quota
+        - alert: EtcdSlowFsync
+          expr: histogram_quantile(0.99, rate(etcd_disk_wal_fsync_duration_seconds_bucket[5m])) > 0.5
+          for: 10m
+          labels:
+            severity: warning
+          annotations:
+            summary: etcd WAL fsync p99 on {{ $labels.node }} is above 500 ms
+        - alert: EtcdMetricsMissing
+          expr: absent(up{job="etcd"})
+          for: 15m
+          labels:
+            severity: critical
+          annotations:
+            summary: No etcd targets; the etcd metrics port is not scraped
