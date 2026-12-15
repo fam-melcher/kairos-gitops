@@ -20,7 +20,7 @@ jobs:
           python-version: "3.15"
 
       - name: Install PyYAML
-        run: python3 -m pip install --quiet 'pyyaml==6.0.4'
+        run: python3 -m pip install --quiet 'pyyaml==6.0.5'
 
       - name: Self-test the check
         run: .github/scripts/install_extract_check_selftest.sh
