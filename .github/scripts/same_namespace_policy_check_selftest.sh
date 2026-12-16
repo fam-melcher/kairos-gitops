@@ -15,7 +15,7 @@ failures=0
 cases=0
 # Every case below must run. A case deleted or commented out would otherwise
 # lower the bar in silence, which is the failure mode this script exists for.
-expected_cases=11
+expected_cases=12
 
 fresh() {
   rm -rf "${work}/tree"
@@ -83,6 +83,24 @@ metadata:
 EOF
        echo "  - new-ns.yaml" >> "${work}/tree/clusters/k8s-prod/kustomization.yaml"
                                                         expect 1 "a new namespace without the policy fails" "namespace product-new has no NetworkPolicy"
+fresh; cat > "${work}/tree/clusters/k8s-prod/helm-only.yaml" <<'EOF'
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: helm-only
+  namespace: argocd
+spec:
+  project: cluster-network-allow
+  source:
+    repoURL: https://charts.example.invalid
+    chart: helm-only
+    targetRevision: 1.0.0
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: product-helm-only
+EOF
+       echo "  - helm-only.yaml" >> "${work}/tree/clusters/k8s-prod/kustomization.yaml"
+                                                        expect 1 "a namespace known only from an Application destination fails" "namespace product-helm-only has no NetworkPolicy"
 fresh; sed -i.bak 's/          - operator-system/          - operator-system\n          - monitoring/' "${deny}"
                                                         expect 1 "the exclusions come from default-deny itself" "namespace monitoring is excluded"
 fresh; rm "${deny}"; sed -i.bak '/default-deny.yaml/d' "$(dirname "${deny}")/kustomization.yaml"
