@@ -149,6 +149,10 @@ Two findings from checking the data:
   pod in its namespace; the boundary is the namespace, except for the
   webhook ports (below). Products that need more separation get more
   namespaces, not finer policies.
+- This includes `arc-runners`: runners that run at the same time can reach
+  ports a job opens on purpose, never another job's environment or files. A
+  compromised job can already deploy to the cluster and push to Harbor by
+  design, so this adds little.
 - Webhook ports are open to every pod. A pod can send review requests, but
   every webhook here declares `sideEffects: None`, so it cannot change
   cluster state through them. A webhook with side effects needs its own,
@@ -169,5 +173,6 @@ Two findings from checking the data:
   still a separate change.
 
 This supersedes one sentence of ADR 0029, "For each namespace we write allow
-policies from what we see": the policies are written as decided above. The
-rest of ADR 0029 stands.
+policies from what we see": the policies are written as decided above. It
+also narrows ADR 0023's "nothing may connect to runner pods" to traffic from
+outside `arc-runners`. The rest of both ADRs stands.
