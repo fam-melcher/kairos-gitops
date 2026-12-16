@@ -13,6 +13,7 @@ resources:
   - apps/cilium
   - apps/cilium-config
   - apps/cluster-network-policy
+  - apps/cluster-network-allow
   - apps/cluster-admission-policy
   - apps/envoy-gateway
   - apps/gateway
