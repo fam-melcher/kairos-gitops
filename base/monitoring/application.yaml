@@ -114,6 +114,13 @@ spec:
           grafana.ini:
             server:
               root_url: https://grafana.k8s-prod.home.fam-melcher.net
+            # No internet access for Grafana (ADR 0033): these are its only external calls.
+            analytics:
+              check_for_updates: false
+              check_for_plugin_updates: false
+              reporting_enabled: false
+            news:
+              news_feed_enabled: false
             auth.anonymous:
               enabled: false
             auth.basic:
