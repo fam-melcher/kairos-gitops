@@ -112,9 +112,9 @@ open(path, "w").write(text)
 PY
                                                         expect 1 "a cluster without default-deny fails" "k8s-prod: no default-deny policy found; ADR 0029 expects one per cluster"
 project="${work}/tree/base/cluster-network-allow/appproject.yaml"
-fresh; sed -i.bak 's/      namespace: argocd$/      namespace: "*"/' "${project}"
+fresh; sed -i.bak 's/      namespace: argocd$/      namespace: "*"/' "${project}"; sed -i.bak '/^    namespace: argocd$/d' "${work}/tree/base/cluster-network-allow/application.yaml"
                                                         expect 1 "an Application without a destination namespace in a wildcard project fails" "allows namespaced destinations"
-fresh; sed -i.bak 's/^  project: cluster-network-allow$/  project: no-such-project/' "${work}/tree/base/cluster-network-allow/application.yaml"
+fresh; sed -i.bak 's/^  project: cluster-network-allow$/  project: no-such-project/' "${work}/tree/base/cluster-network-allow/application.yaml"; sed -i.bak '/^    namespace: argocd$/d' "${work}/tree/base/cluster-network-allow/application.yaml"
                                                         expect 1 "an Application in an unknown project fails" "is not rendered in this cluster"
 fresh; rm "${work}/tree/clusters/k8s-prod/apps/cluster-network-allow/resources/default.yaml"; sed -i.bak '/default.yaml/d' "${allow}/kustomization.yaml"
                                                         expect 1 "the default namespace needs the policy" "namespace default has no NetworkPolicy"
