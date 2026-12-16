@@ -1,0 +1,43 @@
+apiVersion: argoproj.io/v1alpha1
+kind: AppProject
+metadata:
+  name: cluster-network-allow
+  namespace: argocd
+spec:
+  description: Allow policies for the cluster-wide default deny. NetworkPolicy only.
+  sourceRepos:
+    - https://github.com/fam-melcher/kairos-gitops
+  # The namespaces under default deny, never the excluded ones: a
+  # NetworkPolicy isolates the pods it selects (ADR 0033).
+  destinations:
+    - server: https://kubernetes.default.svc
+      namespace: argocd
+    - server: https://kubernetes.default.svc
+      namespace: arc-runners
+    - server: https://kubernetes.default.svc
+      namespace: arc-system
+    - server: https://kubernetes.default.svc
+      namespace: arc-test
+    - server: https://kubernetes.default.svc
+      namespace: ceph-csi-operator-system
+    - server: https://kubernetes.default.svc
+      namespace: ceph-csi-rbd
+    - server: https://kubernetes.default.svc
+      namespace: cert-manager
+    - server: https://kubernetes.default.svc
+      namespace: cnpg-system
+    - server: https://kubernetes.default.svc
+      namespace: envoy-gateway-system
+    - server: https://kubernetes.default.svc
+      namespace: harbor
+    - server: https://kubernetes.default.svc
+      namespace: keycloak
+    - server: https://kubernetes.default.svc
+      namespace: metallb-system
+    - server: https://kubernetes.default.svc
+      namespace: monitoring
+    - server: https://kubernetes.default.svc
+      namespace: node-exporter
+  namespaceResourceWhitelist:
+    - group: networking.k8s.io
+      kind: NetworkPolicy
