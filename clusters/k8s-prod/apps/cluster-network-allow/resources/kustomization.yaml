@@ -1,0 +1,19 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+resources:
+  - argocd.yaml
+  - harbor.yaml
+  - keycloak.yaml
+  - envoy-gateway-system.yaml
+  - cert-manager.yaml
+  - cnpg-system.yaml
+  - default.yaml
+  - ceph-csi-operator-system.yaml
+  - metallb-system.yaml
+  - arc-system.yaml
+  - monitoring.yaml
+  - node-exporter.yaml
+  - arc-runners.yaml
+  - arc-test.yaml
+  - ceph-csi-rbd.yaml

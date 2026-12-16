@@ -1,4 +1,4 @@
-# ADR 0023. Enforced by k3s's embedded kube-router controller.
+# ADR 0023. Enforced by Cilium (ADR 0028).
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
@@ -9,7 +9,7 @@ spec:
   policyTypes:
     - Ingress
     - Egress
-  # No ingress rules: nothing may connect to runner pods.
+  # No ingress from outside the namespace; runners reach each other through allow-same-namespace (ADR 0033).
   ingress: []
   egress:
     # kube-dns

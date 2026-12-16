@@ -12,6 +12,7 @@ resources:
   - apps/metallb-config
   - apps/cilium
   - apps/cluster-network-policy
+  - apps/cluster-network-allow
   - apps/envoy-gateway
   - apps/gateway
   - apps/cert-manager
