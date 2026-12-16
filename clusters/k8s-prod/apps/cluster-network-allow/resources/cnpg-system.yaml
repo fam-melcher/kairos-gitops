@@ -38,7 +38,7 @@ spec:
   policyTypes:
     - Egress
 ---
-# The API server calls the admission webhook, which is protected by TLS (ADR 0033).
+# The API server calls the admission webhook (ADR 0033).
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
