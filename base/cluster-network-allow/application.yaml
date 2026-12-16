@@ -14,8 +14,9 @@ spec:
   destination:
     server: https://kubernetes.default.svc
   syncPolicy:
-    # Allow policies only add flows to default deny, so they sync on their own
-    # (ADR 0033); default-deny itself stays manual (ADR 0029).
+    # Automatic so a fix for a missing flow waits for no manual step (ADR 0033);
+    # default-deny stays manual (ADR 0029). Pruning an allow narrows traffic once
+    # enforcement is on, so removing one is a reviewed change.
     automated:
       prune: true
       selfHeal: true

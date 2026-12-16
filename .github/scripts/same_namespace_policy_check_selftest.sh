@@ -15,7 +15,7 @@ failures=0
 cases=0
 # Every case below must run. A case deleted or commented out would otherwise
 # lower the bar in silence, which is the failure mode this script exists for.
-expected_cases=8
+expected_cases=11
 
 fresh() {
   rm -rf "${work}/tree"
@@ -92,7 +92,14 @@ path = sys.argv[1]
 text = open(path).read().replace("resources:\n", "resources: []\n")
 open(path, "w").write(text)
 PY
-                                                        expect 0 "a cluster without default-deny is skipped" "k8s-prod: no default-deny policy"
+                                                        expect 1 "a cluster without default-deny fails" "k8s-prod: no default-deny policy found; ADR 0029 expects one per cluster"
+project="${work}/tree/base/cluster-network-allow/appproject.yaml"
+fresh; sed -i.bak 's/      namespace: argocd$/      namespace: "*"/' "${project}"
+                                                        expect 1 "an Application without a destination namespace in a wildcard project fails" "allows namespaced destinations"
+fresh; sed -i.bak 's/^  project: cluster-network-allow$/  project: no-such-project/' "${work}/tree/base/cluster-network-allow/application.yaml"
+                                                        expect 1 "an Application in an unknown project fails" "is not rendered in this cluster"
+fresh; rm "${work}/tree/clusters/k8s-prod/apps/cluster-network-allow/resources/default.yaml"; sed -i.bak '/default.yaml/d' "${allow}/kustomization.yaml"
+                                                        expect 1 "the default namespace needs the policy" "namespace default has no NetworkPolicy"
 
 echo "same-namespace-policy-check self-test: ${cases} case(s) run, ${failures} wrong"
 if [ "${cases}" -ne "${expected_cases}" ]; then

@@ -8,6 +8,7 @@ resources:
   - envoy-gateway-system.yaml
   - cert-manager.yaml
   - cnpg-system.yaml
+  - default.yaml
   - ceph-csi-operator-system.yaml
   - metallb-system.yaml
   - arc-system.yaml

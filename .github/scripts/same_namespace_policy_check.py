@@ -7,16 +7,21 @@ holds a NetworkPolicy named `allow-same-namespace` with one fixed content. This
 check finds, per cluster, the namespaces Argo CD deploys into and fails when
 one of them lacks the policy or carries a different content, so a forgotten
 policy is a red pull request instead of an outage once enforcement is on.
+Namespaces that a Helm chart creates on its own, outside its Application's
+destination, are not seen.
 
 Per cluster `clusters/<name>/`:
 
 1. Walk the closure Argo CD walks (the same walk as nodeop_reachable.py) and
    collect the namespaces it deploys into: every Application's destination
    namespace, every rendered Namespace object, and the namespace of every
-   rendered namespaced object.
+   rendered namespaced object. An Application without a destination namespace
+   fails, unless its AppProject allows only cluster-scoped kinds (every
+   destination namespace empty) or lists its namespaces explicitly (the
+   objects it syncs carry their own namespace); an unknown project or a
+   wildcard fails.
 2. Read the exclusions from the rendered `default-deny` policy itself, so this
-   check and the policy cannot drift. A cluster without `default-deny` has no
-   default deny and is skipped.
+   check and the policy cannot drift. A cluster without `default-deny` fails.
 3. Every remaining namespace, minus the few Kubernetes namespaces that hold no
    workloads, must hold exactly one rendered NetworkPolicy
    `allow-same-namespace` whose spec equals the one in ADR 0033.
@@ -40,7 +45,7 @@ CANONICAL_SPEC = {
 }
 # Kubernetes' own namespaces that never run pods; cluster-baseline only edits
 # their default ServiceAccount (ADR 0025).
-NO_WORKLOADS = {"default", "kube-node-lease", "kube-public"}
+NO_WORKLOADS = {"kube-node-lease", "kube-public"}
 
 
 def walk(tree, cluster, kustomize):
@@ -84,13 +89,21 @@ def check_cluster(tree, cluster, kustomize):
     namespaces = set()
     deny = None
     policies = {}
+    projects = {}
+    homeless = []
     for where, document in walk(tree, cluster, kustomize):
         kind = document.get("kind")
         metadata = document.get("metadata") or {}
+        if kind == "AppProject" and str(document.get("apiVersion", "")).startswith(nr.APP_GROUP):
+            projects[metadata.get("name")] = document
+            continue
         if kind == "Application":
-            destination = ((document.get("spec") or {}).get("destination") or {}).get("namespace")
+            spec = document.get("spec") or {}
+            destination = (spec.get("destination") or {}).get("namespace")
             if destination:
                 namespaces.add(destination)
+            else:
+                homeless.append((where, metadata.get("name"), spec.get("project")))
             continue
         if kind == "Namespace":
             namespaces.add(metadata.get("name"))
@@ -101,8 +114,22 @@ def check_cluster(tree, cluster, kustomize):
         if kind == "NetworkPolicy" and metadata.get("name") == POLICY_NAME:
             policies.setdefault(metadata.get("namespace"), []).append((where, document))
 
+    for where, name, project in homeless:
+        project_doc = projects.get(project)
+        destinations = ((project_doc or {}).get("spec") or {}).get("destinations") or []
+        named = {d.get("namespace") for d in destinations if d.get("namespace")}
+        if project_doc is None:
+            problems.append(f"{cluster}: {where}: Application {name} has no destination namespace "
+                            f"and its project {project} is not rendered in this cluster")
+        elif not destinations or any(set("*?!") & set(n) for n in named):
+            problems.append(f"{cluster}: {where}: Application {name} has no destination namespace "
+                            f"but project {project} allows namespaced destinations")
+        # Otherwise the project is cluster-scoped only or lists its namespaces
+        # explicitly; the objects it syncs are seen in the render below.
+
     if deny is None:
-        print(f"{cluster}: no default-deny policy, nothing to check")
+        problems.append(f"{cluster}: no default-deny policy found; ADR 0029 expects one per cluster")
+        print(f"{cluster}: no default-deny policy, {len(problems)} problem(s)")
         return problems
     exempt = excluded_by_default_deny(deny) | NO_WORKLOADS
     required = sorted(n for n in namespaces if n and n not in exempt)

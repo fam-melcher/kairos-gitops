@@ -4,5 +4,6 @@ kind: Kustomization
 resources:
   - argocd.yaml
   - cert-manager.yaml
+  - default.yaml
   - envoy-gateway-system.yaml
   - metallb-system.yaml
