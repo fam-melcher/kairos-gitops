@@ -1,0 +1,27 @@
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: cluster-network-allow
+  namespace: argocd
+  finalizers:
+    - resources-finalizer.argocd.argoproj.io
+spec:
+  project: cluster-network-allow
+  source:
+    repoURL: https://github.com/fam-melcher/kairos-gitops
+    # path and targetRevision supplied per cluster by
+    # clusters/<name>/apps/cluster-network-allow/version-patch.yaml (ADR 0007).
+  destination:
+    server: https://kubernetes.default.svc
+  syncPolicy:
+    # Allow policies only add flows to default deny, so they sync on their own
+    # (ADR 0033); default-deny itself stays manual (ADR 0029).
+    automated:
+      prune: true
+      selfHeal: true
+    retry:
+      limit: 10
+      backoff:
+        duration: 10s
+        factor: 2
+        maxDuration: 3m

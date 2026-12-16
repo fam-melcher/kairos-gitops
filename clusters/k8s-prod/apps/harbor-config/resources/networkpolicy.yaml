@@ -1,5 +1,5 @@
-# ADR 0024. Enforced by k3s's embedded kube-router controller, which sees pod
-# ports after service translation: Harbor core's Service port 80 is 8080 here.
+# ADR 0024. Cilium enforces this (ADR 0028); it sees pod ports after service
+# translation: Harbor core's Service port 80 is 8080 here.
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:

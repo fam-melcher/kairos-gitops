@@ -1,0 +1,64 @@
+# Pods may talk to pods in their own namespace (ADR 0033).
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-same-namespace
+  namespace: arc-system
+spec:
+  podSelector: {}
+  ingress:
+    - from:
+        - podSelector: {}
+  egress:
+    - to:
+        - podSelector: {}
+  policyTypes:
+    - Ingress
+    - Egress
+---
+# The API server runs on the control-plane nodes (ADR 0033).
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-api-server
+  namespace: arc-system
+spec:
+  podSelector: {}
+  egress:
+    - to:
+        - ipBlock:
+            cidr: 192.168.30.10/32
+        - ipBlock:
+            cidr: 192.168.30.36/32
+        - ipBlock:
+            cidr: 192.168.30.42/32
+      ports:
+        - protocol: TCP
+          port: 6443
+  policyTypes:
+    - Egress
+---
+# The controller and listeners talk to the GitHub API (ADR 0033).
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-github
+  namespace: arc-system
+spec:
+  podSelector: {}
+  egress:
+    - to:
+        - ipBlock:
+            cidr: 0.0.0.0/0
+            except:
+              - 10.0.0.0/8
+              - 172.16.0.0/12
+              - 192.168.0.0/16
+              - 100.64.0.0/10
+              - 169.254.0.0/16
+              - 127.0.0.0/8
+      ports:
+        - protocol: TCP
+          port: 443
+  policyTypes:
+    - Egress
