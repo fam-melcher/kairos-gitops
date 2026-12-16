@@ -92,9 +92,9 @@ Two findings from checking the data:
   - `allow-webhook`: ingress on the webhook port from any source. This is
     the one exception to the namespace boundary below. Limiting it to the
     node addresses would depend on which source address the CNI gives
-    traffic from the host, and a webhook only answers review requests: it
-    changes nothing in the cluster itself. The charts' own policies do it
-    the same way.
+    traffic from the host, and the webhooks in this cluster all declare
+    `sideEffects: None`: they answer review requests and change nothing
+    in the cluster themselves. The charts' own policies do it the same way.
   - `allow-prometheus`: ingress from the Prometheus pods in `monitoring`, on
     the metrics ports only.
   - `allow-gateway-entry`: the Envoy proxies accept TCP 10080 and 10443 from
@@ -132,8 +132,9 @@ Two findings from checking the data:
   `/var/lib`, which persists on Kairos, and writes only the fields needed to
   read a flow (Hubble `fieldMask`), so it keeps days instead of hours.
   Adding the host path changes the agent DaemonSet, so the agents restart
-  on their own when the change syncs; each agent is then checked for audit
-  mode and the new settings, as in ADR 0029.
+  on their own when the change syncs; each agent is then checked for
+  `PolicyAuditMode` enabled, `policy-cidr-match-mode` `nodes` and a growing
+  `/var/lib/cilium-audit/events.log`, as in ADR 0029.
 
 ## Consequences
 
@@ -145,10 +146,13 @@ Two findings from checking the data:
   `default-deny` already isolates every pod in these namespaces. It matters
   only in the excluded namespaces, where no allow policy is placed.
 - Same-namespace traffic is unrestricted. A compromised pod can reach every
-  pod in its namespace; the boundary is the namespace. Products that need
-  more separation get more namespaces, not finer policies.
-- Webhook ports are open to every pod. A pod can send review requests but
-  cannot change cluster state through them.
+  pod in its namespace; the boundary is the namespace, except for the
+  webhook ports (below). Products that need more separation get more
+  namespaces, not finer policies.
+- Webhook ports are open to every pod. A pod can send review requests, but
+  every webhook here declares `sideEffects: None`, so it cannot change
+  cluster state through them. A webhook with side effects needs its own,
+  narrower rule.
 - The API server rules name the three control-plane addresses. A node that
   comes back with a different address needs the policies changed, as the
   `arc-runners` policy does today.
