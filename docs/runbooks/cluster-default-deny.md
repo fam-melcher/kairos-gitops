@@ -44,7 +44,7 @@ policy.
 ```sh
 for p in $(kubectl -n kube-system get pod -l k8s-app=cilium -o name); do
   echo "$p"
-  kubectl -n kube-system exec "$p" -c cilium-agent -- ls -l /var/run/cilium/hubble
+  kubectl -n kube-system exec "$p" -c cilium-agent -- ls -l /var/lib/cilium-audit
 done
 ```
 
@@ -84,7 +84,7 @@ Endpoints the policy selects show their policy status with `(Audit)`.
 On each agent:
 
 ```sh
-kubectl -n kube-system exec <cilium pod> -c cilium-agent -- tail -n 50 /var/run/cilium/hubble/events.log
+kubectl -n kube-system exec <cilium pod> -c cilium-agent -- tail -n 50 /var/lib/cilium-audit/events.log
 ```
 
 Each line is one flow the policies would drop. Note namespace, source and
