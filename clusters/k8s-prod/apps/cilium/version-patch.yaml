@@ -33,13 +33,11 @@ spec:
         # Policies only log verdicts (ADR 0029); see its exit criteria.
         policyAuditMode: true
 
-        # Let ipBlock rules of standard NetworkPolicies match node addresses,
-        # such as the API server on the control-plane nodes (ADR 0033).
+        # ipBlock rules may select node addresses (ADR 0033).
         policyCIDRMatchMode:
           - nodes
 
-        # The AUDIT export below lives here, on a host path that survives
-        # node reboots (ADR 0033).
+        # Host path for the AUDIT export below; survives reboots (ADR 0033).
         extraHostPathMounts:
           - name: hubble-audit
             mountPath: /var/lib/cilium-audit
@@ -67,8 +65,7 @@ spec:
               - port-distribution
               - icmp
           export:
-            # AUDIT verdicts, kept on each node across reboots, only the
-            # fields needed to read a flow (ADR 0029, ADR 0033).
+            # AUDIT verdicts only, kept across reboots (ADR 0029, ADR 0033).
             static:
               enabled: true
               filePath: /var/lib/cilium-audit/events.log
