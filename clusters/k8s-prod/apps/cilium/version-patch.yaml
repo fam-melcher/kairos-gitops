@@ -33,6 +33,19 @@ spec:
         # Policies only log verdicts (ADR 0029); see its exit criteria.
         policyAuditMode: true
 
+        # Let ipBlock rules of standard NetworkPolicies match node addresses,
+        # such as the API server on the control-plane nodes (ADR 0033).
+        policyCIDRMatchMode:
+          - nodes
+
+        # The AUDIT export below lives here, on a host path that survives
+        # node reboots (ADR 0033).
+        extraHostPathMounts:
+          - name: hubble-audit
+            mountPath: /var/lib/cilium-audit
+            hostPath: /var/lib/cilium-audit
+            hostPathType: DirectoryOrCreate
+
         # Scraped by ServiceMonitors in monitoring (ADR 0032); the chart's own
         # ServiceMonitors stay off.
         prometheus:
@@ -54,11 +67,26 @@ spec:
               - port-distribution
               - icmp
           export:
-            # AUDIT verdicts, kept on each node (ADR 0029).
+            # AUDIT verdicts, kept on each node across reboots, only the
+            # fields needed to read a flow (ADR 0029, ADR 0033).
             static:
               enabled: true
+              filePath: /var/lib/cilium-audit/events.log
               allowList:
                 - '{"verdict":["AUDIT"]}'
+              fieldMask:
+                - time
+                - verdict
+                - traffic_direction
+                - source.namespace
+                - source.pod_name
+                - source.labels
+                - destination.namespace
+                - destination.pod_name
+                - destination.labels
+                - IP.source
+                - IP.destination
+                - l4
               fileMaxSizeMb: 10
               fileMaxBackups: 5
           relay:
