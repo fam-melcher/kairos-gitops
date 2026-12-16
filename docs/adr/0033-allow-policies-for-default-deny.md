@@ -89,9 +89,12 @@ Two findings from checking the data:
   recurring shapes:
   - `allow-api-server`: egress to the control-plane node addresses, TCP 6443.
     Cilium needs `policyCIDRMatchMode: [nodes]` for this (see below).
-  - `allow-webhook`: ingress on the webhook port from any source. In k3s the
-    API server calls webhooks from the node address; the webhook itself is
-    protected by TLS. This is also how the charts' own policies do it.
+  - `allow-webhook`: ingress on the webhook port from any source. This is
+    the one exception to the namespace boundary below. Limiting it to the
+    node addresses would depend on which source address the CNI gives
+    traffic from the host, and a webhook only answers review requests: it
+    changes nothing in the cluster itself. The charts' own policies do it
+    the same way.
   - `allow-prometheus`: ingress from the Prometheus pods in `monitoring`, on
     the metrics ports only.
   - `allow-gateway-entry`: the Envoy proxies accept TCP 10080 and 10443 from
@@ -108,10 +111,10 @@ Two findings from checking the data:
   ranges, the pattern of the existing `harbor-scanner-grype` policy: public
   internet, never the LAN. DNS-name rules are Cilium-only and need its DNS
   proxy; they are not used.
-- **Grafana does not get internet access.** Its only external flow is the
-  update and usage-report check to grafana.com; it is turned off in the
-  Grafana settings (`check_for_updates`, `check_for_plugin_updates`,
-  `reporting_enabled`).
+- **Grafana does not get internet access.** Its external flows all go to
+  grafana.com: the update and usage-report checks and the news feed. They
+  are turned off in the Grafana settings (`check_for_updates`,
+  `check_for_plugin_updates`, `reporting_enabled`, `news_feed_enabled`).
 - **A separate application, `cluster-network-allow`, owns the allow
   policies,** with automated sync and prune. Its AppProject may create
   `NetworkPolicy` in the platform namespaces and nothing else. `default-deny`
@@ -128,6 +131,9 @@ Two findings from checking the data:
   select node addresses. The AUDIT export moves to a host directory under
   `/var/lib`, which persists on Kairos, and writes only the fields needed to
   read a flow (Hubble `fieldMask`), so it keeps days instead of hours.
+  Adding the host path changes the agent DaemonSet, so the agents restart
+  on their own when the change syncs; each agent is then checked for audit
+  mode and the new settings, as in ADR 0029.
 
 ## Consequences
 
@@ -141,6 +147,8 @@ Two findings from checking the data:
 - Same-namespace traffic is unrestricted. A compromised pod can reach every
   pod in its namespace; the boundary is the namespace. Products that need
   more separation get more namespaces, not finer policies.
+- Webhook ports are open to every pod. A pod can send review requests but
+  cannot change cluster state through them.
 - The API server rules name the three control-plane addresses. A node that
   comes back with a different address needs the policies changed, as the
   `arc-runners` policy does today.
