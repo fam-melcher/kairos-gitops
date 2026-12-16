@@ -82,8 +82,10 @@ Two findings from checking the data:
 - **CI enforces it.** A check over the rendered cluster fails when a
   namespace that an Argo CD application deploys into has no
   `allow-same-namespace`, unless it is one of the namespaces excluded from
-  default deny. A forgotten policy is then a red pull request, not an outage
-  after enforcement.
+  default deny, or `kube-node-lease` or `kube-public`, which never run pods.
+  Namespaces a Helm chart creates on its own, outside its Application's
+  destination, are not seen by the check. A forgotten policy is then a red
+  pull request, not an outage after enforcement.
 - **Flows between namespaces and to the outside are listed per namespace,**
   one file per namespace, with policies named after what they allow. The
   recurring shapes:
@@ -173,6 +175,6 @@ Two findings from checking the data:
   still a separate change.
 
 This supersedes one sentence of ADR 0029, "For each namespace we write allow
-policies from what we see": the policies are written as decided above. It
-also narrows ADR 0023's "nothing may connect to runner pods" to traffic from
-outside `arc-runners`. The rest of both ADRs stands.
+policies from what we see": the policies are written as decided above. The
+`runners` NetworkPolicy of ADR 0023 keeps refusing traffic from outside
+`arc-runners`. The rest of ADR 0029 stands.
