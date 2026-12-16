@@ -113,3 +113,28 @@ spec:
           port: 8080
   policyTypes:
     - Ingress
+---
+# OIDC to Keycloak through the gateway's public name (ADR 0033).
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-gateway-egress
+  namespace: harbor
+spec:
+  podSelector:
+    matchLabels:
+      app: harbor
+      component: core
+  egress:
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: envoy-gateway-system
+          podSelector:
+            matchLabels:
+              app.kubernetes.io/component: proxy
+      ports:
+        - protocol: TCP
+          port: 10443
+  policyTypes:
+    - Egress
