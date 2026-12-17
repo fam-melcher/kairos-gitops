@@ -1,9 +1,9 @@
-# Upgrade round: Kairos v4.8.0 -> v4.9.1, k3s v1.37.2 -> v1.37.3 (same minor).
-# Hadron v0.6.3 is the build Kairos v4.9.1 ships: https://github.com/kairos-io/kairos/releases/tag/v4.9.1
+# Upgrade round: Kairos v4.9.1 -> v4.9.3, k3s v1.37.3 -> v1.37.3 (same minor).
+# Hadron v0.6.3 is the build Kairos v4.9.3 ships: https://github.com/kairos-io/kairos/releases/tag/v4.9.3
 #
 # Verified by .github/scripts/kairos_upgrade.py:
-#   - quay.io tag exists, pushed 2026-12-09,
-#     digest sha256:5d0d2575d86c9a548476f402a542a6c0087b6937f0c519ad7e7123f96cc78216
+#   - quay.io tag exists, pushed 2026-12-14,
+#     digest sha256:1d47bb201c4d051386f717fcb3f389f117e7ac5b5a85ee1152a4e9aac0b1cbb8
 #   - the newest k3s build on the v1.37 line in that release
 #
 # Still to do before merging (docs/runbooks/node-upgrade.md):
@@ -15,10 +15,10 @@
 apiVersion: operator.kairos.io/v1alpha1
 kind: NodeOpUpgrade
 metadata:
-  name: hadron-v0-6-3-amd64-kairos-v4-9-1-k3s-v1-37-3-k3s1
+  name: hadron-v0-6-3-amd64-kairos-v4-9-3-k3s-v1-37-3-k3s1
   namespace: kairos-system
 spec:
-  image: quay.io/kairos/hadron:v0.6.3-standard-amd64-generic-v4.9.1-k3s-v1.37.3-k3s1
+  image: quay.io/kairos/hadron:v0.6.3-standard-amd64-generic-v4.9.3-k3s-v1.37.3-k3s1
   nodeSelector:
     matchLabels:
       kairos.io/managed: "true"
