@@ -52,7 +52,7 @@ spec:
                 type: RuntimeDefault
             containers:
               - name: runner
-                image: ghcr.io/actions/actions-runner:2.339.0
+                image: ghcr.io/actions/actions-runner:2.339.1
                 command: ["/home/runner/run.sh"]
                 securityContext:
                   allowPrivilegeEscalation: false
