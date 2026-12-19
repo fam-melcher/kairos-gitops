@@ -30,14 +30,14 @@ spec:
         # MetalLB keeps the LoadBalancer addresses (ADR 0028).
         enableLBIPAM: false
 
-        # Policies only log verdicts (ADR 0029); see its exit criteria.
-        policyAuditMode: true
+        # Policies are enforced (ADR 0029 exit criteria met, ADR 0033).
+        policyAuditMode: false
 
         # ipBlock rules may select node addresses (ADR 0033).
         policyCIDRMatchMode:
           - nodes
 
-        # Host path for the AUDIT export below; survives reboots (ADR 0033).
+        # Host path for the export of blocked flows below; survives reboots (ADR 0033).
         extraHostPathMounts:
           - name: hubble-audit
             mountPath: /var/lib/cilium-audit
@@ -65,15 +65,16 @@ spec:
               - port-distribution
               - icmp
           export:
-            # AUDIT verdicts only, kept across reboots (ADR 0029, ADR 0033).
+            # Blocked flows (DROPPED; AUDIT if audit mode returns), kept across reboots (ADR 0033).
             static:
               enabled: true
               filePath: /var/lib/cilium-audit/events.log
               allowList:
-                - '{"verdict":["AUDIT"]}'
+                - '{"verdict":["AUDIT","DROPPED"]}'
               fieldMask:
                 - time
                 - verdict
+                - drop_reason_desc
                 - traffic_direction
                 - source.namespace
                 - source.pod_name
