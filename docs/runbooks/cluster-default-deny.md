@@ -92,8 +92,16 @@ destination, and write the allow policy for it. Repeat for some days.
 
 ## 11. Observe: one node, live
 
+In audit mode:
+
 ```sh
 kubectl -n kube-system exec ds/cilium -c cilium-agent -- hubble observe --verdict AUDIT
+```
+
+In enforcement mode:
+
+```sh
+kubectl -n kube-system exec ds/cilium -c cilium-agent -- hubble observe --verdict DROPPED
 ```
 
 This shows only the node of the pod `ds/cilium` picks.
@@ -108,8 +116,16 @@ kubectl -n kube-system port-forward svc/hubble-relay 4245:80
 
 In a second terminal:
 
+In audit mode:
+
 ```sh
 hubble observe --server localhost:4245 --verdict AUDIT
+```
+
+In enforcement mode:
+
+```sh
+hubble observe --server localhost:4245 --verdict DROPPED
 ```
 
 ## Roll back
@@ -123,9 +139,16 @@ kubectl delete ccnp default-deny
 To remove it for good, delete the `apps/cluster-network-policy` entry in
 `clusters/k8s-prod/kustomization.yaml` and merge.
 
-## Turn enforcement on later
+## Enforcement
 
-Not part of this change. When the exit criteria in ADR 0029 are met: set
-`policyAuditMode: false` in `clusters/k8s-prod/apps/cilium/version-patch.yaml`,
-merge, restart the agents (steps 2 and 3) and check each reports
-`PolicyAuditMode Disabled`. Watch the workloads afterwards.
+Enforcement is on since this change: `policyAuditMode` is `false`. After the
+merge, the agents must be restarted with `kubectl -n kube-system rollout restart ds/cilium`,
+followed by `kubectl -n kube-system rollout status ds/cilium`. Then each agent
+must report `PolicyAuditMode Disabled`; use the command in step 4. Blocked
+flows land in `/var/lib/cilium-audit/events.log` with verdict `DROPPED` and a
+`drop_reason_desc` such as `POLICY_DENIED`. For a live view, use
+`hubble observe --verdict DROPPED`.
+
+Fast rollback without a merge: on every agent, run
+`cilium-dbg config PolicyAuditMode=Enabled` in the `cilium-agent` container.
+This lasts until the agent restarts. Then revert this change in git.
