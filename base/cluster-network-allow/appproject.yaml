@@ -7,8 +7,9 @@ spec:
   description: Allow policies for the cluster-wide default deny. NetworkPolicy only.
   sourceRepos:
     - https://github.com/fam-melcher/kairos-gitops
-  # The namespaces under default deny, never the excluded ones: a
-  # NetworkPolicy isolates the pods it selects (ADR 0033).
+  # The namespaces under default deny, plus excluded namespaces that get an
+  # explicit allow-list without allow-same-namespace: a NetworkPolicy isolates
+  # the pods it selects (ADR 0033).
   destinations:
     - server: https://kubernetes.default.svc
       namespace: argocd
@@ -48,6 +49,8 @@ spec:
       namespace: monitoring
     - server: https://kubernetes.default.svc
       namespace: node-exporter
+    - server: https://kubernetes.default.svc
+      namespace: operator-system
   namespaceResourceWhitelist:
     - group: networking.k8s.io
       kind: NetworkPolicy
