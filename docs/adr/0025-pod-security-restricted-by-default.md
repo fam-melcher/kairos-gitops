@@ -47,3 +47,15 @@ label, the cluster default applies, and Kubernetes' built-in default is
   (`FailedCreate`), and the application turns Degraded. The old pods keep
   running until they are replaced.
 - Answers ADR 0012's open question on `operator-system`.
+
+## Update 2026-12-20
+
+Namespaces owned in git now also carry the `restricted` labels explicitly. The
+applications that create their namespace set them through
+`managedNamespaceMetadata`, the wrapped CloudNativePG manifest gets a patch on
+its Namespace, and the `cluster-baseline` application labels `default`,
+`kube-node-lease` and `kube-public` without ever deleting them. Scanners read
+only labels and cannot see the `AdmissionConfiguration`, and a server that
+joins before its reboot round would otherwise apply the built-in default.
+Namespaces that need more keep their `privileged` label or their exemption
+unchanged.
