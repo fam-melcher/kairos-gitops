@@ -1,8 +1,4 @@
 # No RBAC binding to anonymous users except the Kubernetes default, and that role cannot grow (ADR 0034).
-# Split in two policies so each matched kind type-checks: bindings carry subjects and roleRef,
-# ClusterRoles carry rules.
-# Guards ClusterRoleBindings and RoleBindings: no binding may name anonymous users, except the
-# accepted system:public-info-viewer binding to the two system groups.
 apiVersion: admissionregistration.k8s.io/v1
 kind: ValidatingAdmissionPolicy
 metadata:
