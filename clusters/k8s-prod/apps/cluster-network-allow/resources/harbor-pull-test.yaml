@@ -1,0 +1,51 @@
+# Test namespace for Harbor pulls; the namespace itself is created by hand. Pods may talk to pods in their own namespace (ADR 0033).
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-same-namespace
+  namespace: harbor-pull-test
+spec:
+  podSelector: {}
+  ingress:
+    - from:
+        - podSelector: {}
+  egress:
+    - to:
+        - podSelector: {}
+  policyTypes:
+    - Ingress
+    - Egress
+---
+# The build pod (app=build-push) pushes to Harbor through the gateway and pulls base images from public registries. The node pulls the deployed image, so other pods need no network. DNS is already allowed by the cluster-wide default deny (ADR 0033).
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-build-push-egress
+  namespace: harbor-pull-test
+spec:
+  podSelector:
+    matchLabels:
+      app: build-push
+  egress:
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: envoy-gateway-system
+          podSelector:
+            matchLabels:
+              app.kubernetes.io/component: proxy
+      ports:
+        - protocol: TCP
+          port: 10443
+    - to:
+        - ipBlock:
+            cidr: 0.0.0.0/0
+            except:
+              - 10.0.0.0/8
+              - 172.16.0.0/12
+              - 192.168.0.0/16
+      ports:
+        - protocol: TCP
+          port: 443
+  policyTypes:
+    - Egress
