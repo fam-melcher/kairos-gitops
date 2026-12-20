@@ -10,5 +10,34 @@
       {"designatorType": "Attributes", "attributes": {"namespace": "kube-system", "kind": "Deployment", "name": "cilium-operator"}}
     ],
     "posturePolicies": [{"controlID": "C-0260"}]
+  },
+  {
+    "name": "privileged-or-exempt-namespaces",
+    "policyType": "postureExceptionPolicy",
+    "actions": ["disable"],
+    "resources": [
+      {"designatorType": "Attributes", "attributes": {"kind": "Namespace", "name": "kube-system"}},
+      {"designatorType": "Attributes", "attributes": {"kind": "Namespace", "name": "operator-system"}},
+      {"designatorType": "Attributes", "attributes": {"kind": "Namespace", "name": "kairos-system"}},
+      {"designatorType": "Attributes", "attributes": {"kind": "Namespace", "name": "ceph-csi-operator-system"}},
+      {"designatorType": "Attributes", "attributes": {"kind": "Namespace", "name": "ceph-csi-rbd"}},
+      {"designatorType": "Attributes", "attributes": {"kind": "Namespace", "name": "metallb-system"}},
+      {"designatorType": "Attributes", "attributes": {"kind": "Namespace", "name": "node-exporter"}},
+      {"designatorType": "Attributes", "attributes": {"kind": "Namespace", "name": "cilium-secrets"}}
+    ],
+    "posturePolicies": [{"controlID": "C-0193"}, {"controlID": "C-0202"}]
+  },
+  {
+    "name": "credential-name-false-positives",
+    "policyType": "postureExceptionPolicy",
+    "actions": ["disable"],
+    "resources": [
+      {"designatorType": "Attributes", "attributes": {"namespace": "harbor", "kind": "ConfigMap", "name": "harbor-core"}},
+      {"designatorType": "Attributes", "attributes": {"namespace": "harbor", "kind": "ConfigMap", "name": "harbor-jobservice-env"}},
+      {"designatorType": "Attributes", "attributes": {"namespace": "kube-system", "kind": "ConfigMap", "name": "cilium-config"}},
+      {"designatorType": "Attributes", "attributes": {"namespace": "keycloak", "kind": "Deployment", "name": "keycloak-operator"}},
+      {"designatorType": "Attributes", "attributes": {"namespace": "metallb-system", "kind": "Deployment", "name": "controller"}}
+    ],
+    "posturePolicies": [{"controlID": "C-0012"}]
   }
 ]
