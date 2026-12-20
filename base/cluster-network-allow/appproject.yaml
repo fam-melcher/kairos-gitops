@@ -38,6 +38,8 @@ spec:
     - server: https://kubernetes.default.svc
       namespace: harbor-pull-test
     - server: https://kubernetes.default.svc
+      namespace: kairos-system
+    - server: https://kubernetes.default.svc
       namespace: keycloak
     - server: https://kubernetes.default.svc
       namespace: kube-node-lease
