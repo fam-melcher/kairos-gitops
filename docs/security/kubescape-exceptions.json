@@ -39,5 +39,14 @@
       {"designatorType": "Attributes", "attributes": {"namespace": "metallb-system", "kind": "Deployment", "name": "controller"}}
     ],
     "posturePolicies": [{"controlID": "C-0012"}]
+  },
+  {
+    "name": "anonymous-public-info-viewer",
+    "policyType": "postureExceptionPolicy",
+    "actions": ["disable"],
+    "resources": [
+      {"designatorType": "Attributes", "attributes": {"kind": "ClusterRoleBinding", "name": "system:public-info-viewer"}}
+    ],
+    "posturePolicies": [{"controlID": "C-0262"}]
   }
 ]
