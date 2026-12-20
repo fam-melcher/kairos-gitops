@@ -21,3 +21,4 @@ resources:
   - kube-node-lease.yaml
   - cilium-secrets.yaml
   - harbor-pull-test.yaml
+  - operator-system.yaml
