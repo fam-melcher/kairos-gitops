@@ -17,8 +17,9 @@ and nothing else. The API server is reachable from the LAN only.
 
 - Accept this one binding with a narrow Kubescape exception: one control
   (C-0262), one named object.
-- Guard what the exception hides with a `ValidatingAdmissionPolicy` named
-  `restrict-anonymous-rbac` in the `cluster-admission-policy` app (ADR 0031):
+- Guard what the exception hides with two `ValidatingAdmissionPolicy` objects,
+  `restrict-anonymous-rbac-bindings` and `restrict-anonymous-rbac-role`, in the
+  `cluster-admission-policy` app (ADR 0031; split so each kind type-checks):
   - No other ClusterRoleBinding or RoleBinding may name `system:anonymous` or
     `system:unauthenticated`.
   - The accepted binding must keep its role and its two groups.
