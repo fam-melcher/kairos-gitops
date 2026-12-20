@@ -22,3 +22,4 @@ resources:
   - cilium-secrets.yaml
   - harbor-pull-test.yaml
   - operator-system.yaml
+  - kube-system.yaml

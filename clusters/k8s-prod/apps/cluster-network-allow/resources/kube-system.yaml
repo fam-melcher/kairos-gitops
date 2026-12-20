@@ -1,0 +1,50 @@
+# kube-system is outside the Cilium default deny; each policy selects one component, host-network pods are not affected (ADR 0033).
+# API server calls the metrics API; metrics-server reads the kubelets (ADR 0033).
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: metrics-server
+  namespace: kube-system
+spec:
+  podSelector:
+    matchLabels:
+      k8s-app: metrics-server
+  ingress:
+    - from:
+        - ipBlock:
+            cidr: 192.168.30.10/32
+        - ipBlock:
+            cidr: 192.168.30.36/32
+        - ipBlock:
+            cidr: 192.168.30.42/32
+      ports:
+        - protocol: TCP
+          port: 10250
+  egress:
+    - to:
+        - ipBlock:
+            cidr: 192.168.30.10/32
+        - ipBlock:
+            cidr: 192.168.30.36/32
+        - ipBlock:
+            cidr: 192.168.30.42/32
+      ports:
+        - protocol: TCP
+          port: 10250
+        - protocol: TCP
+          port: 6443
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: kube-system
+          podSelector:
+            matchLabels:
+              k8s-app: kube-dns
+      ports:
+        - protocol: UDP
+          port: 53
+        - protocol: TCP
+          port: 53
+  policyTypes:
+    - Ingress
+    - Egress
