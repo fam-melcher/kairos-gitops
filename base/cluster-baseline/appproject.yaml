@@ -4,7 +4,7 @@ metadata:
   name: cluster-baseline
   namespace: argocd
 spec:
-  description: Settings on objects Kubernetes creates itself. ServiceAccounts only.
+  description: Settings on objects Kubernetes creates itself. ServiceAccounts and the Pod Security labels on the Namespaces.
   sourceRepos:
     - https://github.com/fam-melcher/kairos-gitops
   destinations:
@@ -14,6 +14,9 @@ spec:
       namespace: kube-node-lease
     - server: https://kubernetes.default.svc
       namespace: kube-public
+  clusterResourceWhitelist:
+    - group: ""
+      kind: Namespace
   namespaceResourceWhitelist:
     - group: ""
       kind: ServiceAccount

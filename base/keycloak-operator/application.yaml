@@ -51,6 +51,11 @@ spec:
     automated:
       prune: true
       selfHeal: true
+    managedNamespaceMetadata:
+      labels:
+        pod-security.kubernetes.io/enforce: restricted
+        pod-security.kubernetes.io/audit: restricted
+        pod-security.kubernetes.io/warn: restricted
     syncOptions:
       # Measured, not assumed: keycloaks.k8s.keycloak.org (519,514 B) and
       # keycloakrealmimports.k8s.keycloak.org (>=426,291 B) both exceed the
