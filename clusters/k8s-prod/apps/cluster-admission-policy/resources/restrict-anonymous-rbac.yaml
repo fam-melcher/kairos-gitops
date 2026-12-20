@@ -1,0 +1,64 @@
+# No RBAC binding to anonymous users except the Kubernetes default, and that role cannot grow (ADR 0034).
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicy
+metadata:
+  name: restrict-anonymous-rbac
+spec:
+  failurePolicy: Fail
+  matchConstraints:
+    resourceRules:
+      - apiGroups: ["rbac.authorization.k8s.io"]
+        apiVersions: ["v1"]
+        operations: ["CREATE", "UPDATE"]
+        resources: ["clusterrolebindings", "rolebindings", "clusterroles"]
+  matchConditions:
+    # The API server reconciles its default roles at startup and must never be blocked.
+    - name: not-the-api-server
+      expression: request.userInfo.username != "system:apiserver"
+  variables:
+    - name: resource
+      expression: request.resource.resource
+    - name: subjects
+      expression: >-
+        (variables.resource == "clusterrolebindings" || variables.resource == "rolebindings") &&
+        has(object.subjects) ? object.subjects : []
+    - name: anonymous
+      expression: '["system:anonymous", "system:unauthenticated"]'
+  validations:
+    - expression: >-
+        !variables.subjects.exists(s, has(s.name) && s.name in variables.anonymous) ||
+        (variables.resource == "clusterrolebindings" &&
+         object.metadata.name == "system:public-info-viewer" &&
+         object.roleRef.name == "system:public-info-viewer" &&
+         variables.subjects.all(s,
+           has(s.kind) && s.kind == "Group" && has(s.name) &&
+           s.name in ["system:authenticated", "system:unauthenticated"]))
+      messageExpression: >-
+        "a " + variables.resource + " grants access to anonymous users; only the " +
+        "ClusterRoleBinding system:public-info-viewer may, to the groups " +
+        "system:authenticated and system:unauthenticated (ADR 0034)"
+      reason: Forbidden
+    - expression: >-
+        variables.resource != "clusterroles" ||
+        object.metadata.name != "system:public-info-viewer" ||
+        !has(object.rules) ||
+        object.rules.all(r,
+          (!has(r.resources) || size(r.resources) == 0) &&
+          (!has(r.apiGroups) || size(r.apiGroups) == 0) &&
+          (!has(r.resourceNames) || size(r.resourceNames) == 0) &&
+          has(r.verbs) && r.verbs == ["get"] &&
+          has(r.nonResourceURLs) &&
+          r.nonResourceURLs.all(u,
+            u in ["/healthz", "/livez", "/readyz", "/version", "/version/"]))
+      messageExpression: >-
+        "ClusterRole system:public-info-viewer may only allow get on the health and " +
+        "version URLs /healthz, /livez, /readyz, /version and /version/ (ADR 0034)"
+      reason: Forbidden
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicyBinding
+metadata:
+  name: restrict-anonymous-rbac
+spec:
+  policyName: restrict-anonymous-rbac
+  validationActions: ["Warn", "Audit"]
