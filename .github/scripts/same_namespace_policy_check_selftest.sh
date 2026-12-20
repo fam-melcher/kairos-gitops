@@ -72,8 +72,8 @@ fresh; harbor_config="${work}/tree/clusters/k8s-prod/apps/harbor-config/resource
        sed -n '/^# Pods may talk/,/^---$/p' "${allow}/harbor.yaml" | sed '$d' > "${harbor_config}/allow-copy.yaml"
        echo "  - allow-copy.yaml" >> "${harbor_config}/kustomization.yaml"
                                                         expect 1 "a duplicate policy fails" "allow-same-namespace 2 times"
-fresh; sed -n '/^# Pods may talk/,/^---$/p' "${allow}/argocd.yaml" | sed '$d' | sed 's/namespace: argocd/namespace: kube-system/' > "${allow}/kube-system.yaml"
-       echo "  - kube-system.yaml" >> "${allow}/kustomization.yaml"
+fresh; sed -n '/^# Pods may talk/,/^---$/p' "${allow}/argocd.yaml" | sed '$d' | sed 's/namespace: argocd/namespace: kube-system/' > "${allow}/selftest-excluded-ns.yaml"
+       echo "  - selftest-excluded-ns.yaml" >> "${allow}/kustomization.yaml"
                                                         expect 1 "a policy in an excluded namespace fails" "namespace kube-system is excluded"
 fresh; cat > "${work}/tree/clusters/k8s-prod/apps/cluster-network-allow/resources/../../../new-ns.yaml" <<'EOF'
 apiVersion: v1
