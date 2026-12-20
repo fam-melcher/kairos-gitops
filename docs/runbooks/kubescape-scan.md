@@ -37,6 +37,10 @@ resources from the count.
 | Control | Resources (namespace `kube-system`) | Reason |
 |---------|------------------------------------|--------|
 | C-0260 Missing network policy | DaemonSets `cilium`, `cilium-envoy`, `kube-vip`; Deployment `cilium-operator` | They run with `hostNetwork`. NetworkPolicies do not apply to host-network pods, so a policy would hide the finding without protecting anything. They stay outside the Cilium default deny (ADR 0029, ADR 0033). |
+| C-0193, C-0202 Pod Security admission | Namespaces `kube-system`, `operator-system` | Exempted in the AdmissionConfiguration, so they carry no label (ADR 0025). |
+| C-0193, C-0202 Pod Security admission | Namespaces `kairos-system`, `ceph-csi-operator-system`, `ceph-csi-rbd`, `metallb-system`, `node-exporter` | Labelled `privileged` on purpose: upgrades, the RBD node plugin, the MetalLB speaker and node-exporter need host access (ADR 0025). |
+| C-0193, C-0202 Pod Security admission | Namespace `cilium-secrets` | Created by the Cilium chart, holds only Secrets and runs no pods. The cluster default `restricted` applies. |
+| C-0012 Applications credentials in configuration files | ConfigMaps `harbor-core` and `harbor-jobservice-env` (namespace `harbor`); ConfigMap `cilium-config` (namespace `kube-system`); Deployment `keycloak-operator` (namespace `keycloak`); Deployment `controller` (namespace `metallb-system`) | The scanner matches names, not values: `REGISTRY_CREDENTIAL_USERNAME` (a user name) and `TOKEN_SERVICE_URL` in the Harbor ConfigMaps, `hubble-tls-key-file` and `policy-secrets-*` settings in `cilium-config`, `KEYCLOAK`-named image and namespace variables in `keycloak-operator`, `METALLB_ML_SECRET_NAME` (a Secret's name) in the MetalLB controller. No credential is stored in them (checked 2026-12-20). |
 
 ## Rules for the exception file
 
