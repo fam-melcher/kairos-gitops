@@ -17,3 +17,7 @@ resources:
   - arc-runners.yaml
   - arc-test.yaml
   - ceph-csi-rbd.yaml
+  - kube-public.yaml
+  - kube-node-lease.yaml
+  - cilium-secrets.yaml
+  - harbor-pull-test.yaml
