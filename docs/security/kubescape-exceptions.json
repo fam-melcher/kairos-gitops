@@ -1,0 +1,14 @@
+[
+  {
+    "name": "host-network-pods-kube-system",
+    "policyType": "postureExceptionPolicy",
+    "actions": ["disable"],
+    "resources": [
+      {"designatorType": "Attributes", "attributes": {"namespace": "kube-system", "kind": "DaemonSet", "name": "cilium"}},
+      {"designatorType": "Attributes", "attributes": {"namespace": "kube-system", "kind": "DaemonSet", "name": "cilium-envoy"}},
+      {"designatorType": "Attributes", "attributes": {"namespace": "kube-system", "kind": "DaemonSet", "name": "kube-vip"}},
+      {"designatorType": "Attributes", "attributes": {"namespace": "kube-system", "kind": "Deployment", "name": "cilium-operator"}}
+    ],
+    "posturePolicies": [{"controlID": "C-0260"}]
+  }
+]
