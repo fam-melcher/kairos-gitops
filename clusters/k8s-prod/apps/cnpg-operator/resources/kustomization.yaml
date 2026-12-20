@@ -7,3 +7,19 @@ kind: Kustomization
 # repo) without vendoring or rewriting upstream content (ADR 0004/0012).
 resources:
   - https://raw.githubusercontent.com/cloudnative-pg/cloudnative-pg/release-1.31/releases/cnpg-1.31.0.yaml
+
+# Pod Security (ADR 0025): explicit labels on the wrapped Namespace, because
+# scanners read labels only.
+patches:
+  - target:
+      kind: Namespace
+      name: cnpg-system
+    patch: |-
+      apiVersion: v1
+      kind: Namespace
+      metadata:
+        name: cnpg-system
+        labels:
+          pod-security.kubernetes.io/enforce: restricted
+          pod-security.kubernetes.io/audit: restricted
+          pod-security.kubernetes.io/warn: restricted
