@@ -2,7 +2,7 @@
 apiVersion: admissionregistration.k8s.io/v1
 kind: ValidatingAdmissionPolicy
 metadata:
-  name: restrict-anonymous-rbac
+  name: restrict-anonymous-rbac-bindings
 spec:
   failurePolicy: Fail
   matchConstraints:
@@ -10,7 +10,7 @@ spec:
       - apiGroups: ["rbac.authorization.k8s.io"]
         apiVersions: ["v1"]
         operations: ["CREATE", "UPDATE"]
-        resources: ["clusterrolebindings", "rolebindings", "clusterroles"]
+        resources: ["clusterrolebindings", "rolebindings"]
   matchConditions:
     # The API server reconciles its default roles at startup and must never be blocked.
     - name: not-the-api-server
@@ -20,7 +20,6 @@ spec:
       expression: request.resource.resource
     - name: subjects
       expression: >-
-        (variables.resource == "clusterrolebindings" || variables.resource == "rolebindings") &&
         has(object.subjects) ? object.subjects : []
     - name: anonymous
       expression: '["system:anonymous", "system:unauthenticated"]'
@@ -38,8 +37,34 @@ spec:
         "ClusterRoleBinding system:public-info-viewer may, to the groups " +
         "system:authenticated and system:unauthenticated (ADR 0034)"
       reason: Forbidden
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicyBinding
+metadata:
+  name: restrict-anonymous-rbac-bindings
+spec:
+  policyName: restrict-anonymous-rbac-bindings
+  validationActions: ["Warn", "Audit"]
+---
+# Guards ClusterRoles: the system:public-info-viewer role may only allow get on the health and version URLs.
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicy
+metadata:
+  name: restrict-anonymous-rbac-role
+spec:
+  failurePolicy: Fail
+  matchConstraints:
+    resourceRules:
+      - apiGroups: ["rbac.authorization.k8s.io"]
+        apiVersions: ["v1"]
+        operations: ["CREATE", "UPDATE"]
+        resources: ["clusterroles"]
+  matchConditions:
+    # The API server reconciles its default roles at startup and must never be blocked.
+    - name: not-the-api-server
+      expression: request.userInfo.username != "system:apiserver"
+  validations:
     - expression: >-
-        variables.resource != "clusterroles" ||
         object.metadata.name != "system:public-info-viewer" ||
         !has(object.rules) ||
         object.rules.all(r,
@@ -58,7 +83,7 @@ spec:
 apiVersion: admissionregistration.k8s.io/v1
 kind: ValidatingAdmissionPolicyBinding
 metadata:
-  name: restrict-anonymous-rbac
+  name: restrict-anonymous-rbac-role
 spec:
-  policyName: restrict-anonymous-rbac
+  policyName: restrict-anonymous-rbac-role
   validationActions: ["Warn", "Audit"]
