@@ -23,3 +23,4 @@ resources:
   - harbor-pull-test.yaml
   - operator-system.yaml
   - kube-system.yaml
+  - kairos-system.yaml
