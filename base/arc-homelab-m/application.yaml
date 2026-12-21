@@ -40,6 +40,8 @@ spec:
                   allowPrivilegeEscalation: false
                   capabilities:
                     drop: [ALL]
+                  readOnlyRootFilesystem: true
+                  runAsGroup: 65532
         template:
           spec:
             automountServiceAccountToken: false
