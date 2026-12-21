@@ -45,6 +45,7 @@ resources from the count.
 | C-0211 Apply security context | Entry `security-context-c0211`: every workload, one namespace, kind and name each; namespace `kairos-system` as a whole; ARC listener and runner pods by name pattern | Two of its rules (`set-seLinuxOptions`, `set-fsgroupchangepolicy-value`) fail whatever we harden: SELinux is off, and `seLinuxOptions: {}` would pass without doing anything. We do not game it (ADR 0035). |
 | C-0013 Non-root containers | Entry `accepted-gaps-c0013`: argocd, metallb, `harbor-pull-test`, Harbor, Keycloak, realm import Job, ARC runner pods; namespace `kairos-system` as a whole | Accepted gaps with a reason each (ADR 0035). Separate from C-0017 so one gap never hides a regression in the other. |
 | C-0017 Immutable container filesystem | Entry `accepted-gaps-c0017`: Harbor, Keycloak, realm import Job, ARC runner pods; namespace `kairos-system` as a whole | Accepted gaps with a reason each (ADR 0035). Hardened workloads never go into these two entries. |
+| C-0002 and 18 more RBAC controls (C-0007, C-0015, C-0031, C-0035, C-0037, C-0053, C-0063, C-0065, C-0185 to C-0188, C-0191, C-0278 to C-0282) | Entries `platform-builtin-rbac-*`, one per control: 55 subjects that belong to Kubernetes or k3s, listed by exact name (48 kube-controller-manager ServiceAccounts, 2 component Users, `Group system:masters`, 4 k3s identities); 122 pairs in all | Bootstrap and k3s policy that cannot be reduced without breaking upgrades. The per-entry list and the reasons are in ADR 0037. |
 
 C-0013 and C-0017 are the guard for security context. A new or regressed
 workload shows up there, because only the listed gaps are excepted.
@@ -55,7 +56,7 @@ renamed workload.
 ## Checks the exceptions cannot do
 
 An exception hides a resource from the count, so it cannot notice a second
-anonymous binding or a role that grew. After each scan, run these. Both must
+anonymous binding or a role that grew. After each scan, run these. All must
 print nothing:
 
 ```sh
@@ -70,6 +71,63 @@ kubectl get clusterrole system:public-info-viewer -o json | jq -c '.rules
 ```
 
 Any output is a real finding, whatever the exception file says.
+
+The `platform-builtin-rbac-*` entries match a subject, not a binding, so a
+binding of ours to one of the 55 subjects would be hidden. This lists every
+binding that names one, except the `rbac-defaults` ones and the seven k3s
+bindings (ADR 0037). It must print nothing:
+
+```sh
+kubectl get clusterrolebindings,rolebindings -A -o json | jq -r \
+  --slurpfile ex docs/security/kubescape-exceptions.json '
+  def skey: if .kind == "ServiceAccount" then "ServiceAccount \(.namespace // "")/\(.name)"
+            else "\(.kind) /\(.name)" end;
+  ([$ex[0][] | select(.name | startswith("platform-builtin-rbac-"))
+    | .resources[].attributes | skey] | unique) as $subj
+  | ["ClusterRoleBinding -/k3s-cloud-controller-manager",
+     "ClusterRoleBinding -/k3s-cloud-controller-manager-auth-delegator",
+     "ClusterRoleBinding -/kube-apiserver-kubelet-admin",
+     "ClusterRoleBinding -/metrics-server:system:auth-delegator",
+     "ClusterRoleBinding -/system:metrics-server",
+     "RoleBinding kube-system/k3s-cloud-controller-manager-authentication-reader",
+     "RoleBinding kube-system/metrics-server-auth-reader"] as $k3s
+  | .items[]
+  | select(.metadata.labels["kubernetes.io/bootstrapping"] != "rbac-defaults")
+  | select("\(.kind) \(.metadata.namespace // "-")/\(.metadata.name)" as $b | $k3s | index($b) | not)
+  | select(any(.subjects[]?; skey as $s | $subj | index($s)))
+  | "\(.kind) \(.metadata.namespace // "-")/\(.metadata.name)"'
+```
+
+A ServiceAccount subject matches by namespace and name, a User or Group by
+name only (Kubernetes ignores the namespace on those).
+
+## After every scan, and always after a k3s upgrade (patch or minor)
+
+The scan already applies the exceptions, so a failed pair for one of the 55
+subjects is new. An excepted pair that no longer shows up as failed or as
+passed with exceptions is stale. Both lists must be empty:
+
+```sh
+jq -r --slurpfile ex docs/security/kubescape-exceptions.json '
+  def key: "\(.kind) \(.namespace // "")/\(.name)";
+  ([$ex[0][] | select(.name | startswith("platform-builtin-rbac-"))
+    | .posturePolicies[0].controlID as $c
+    | .resources[].attributes | "\($c) \(key)"]) as $excepted
+  | ($excepted | map(sub("^C-[0-9]+ "; "")) | unique) as $subj
+  | (.resources | map({key: .resourceID, value: (.object | key)}) | from_entries) as $id
+  | [.results[] | $id[.resourceID] as $s | select($s != null and ($subj | index($s)) != null)
+     | .controls[] | {c: .controlID, s: $s, st: .status.status, sub: .status.subStatus}] as $rows
+  | ([$rows[] | select(.st == "failed") | "\(.c) \(.s)"] | unique) as $failed
+  | ([$rows[] | select(.st == "passed" and .sub == "w/exceptions") | "\(.c) \(.s)"] | unique) as $passed
+  | ($failed | map("NEW   " + .)[]),
+    ($excepted - $failed - $passed | map("STALE " + .)[])' tmp/session-<date>/ks/scan-<date>.json
+```
+
+NEW is a failing pair that is not excepted. STALE is an excepted pair that no
+longer appears, and gets removed from the entry. The subjects come from the
+exception file, so a failing subject that is not in it only shows in the
+control counts. A new pair is added only after reading its role in the
+Kubernetes or k3s source for that version.
 
 ## Rules for the exception file
 

@@ -162,5 +162,279 @@
       {"designatorType": "Attributes", "attributes": {"namespace": "arc-runners", "kind": "Pod", "name": "homelab-(s|m|l)-runner-[a-z0-9]+"}}
     ],
     "posturePolicies": [{"controlID": "C-0017"}]
+  },
+  {
+    "name": "platform-builtin-rbac-c0002",
+    "policyType": "postureExceptionPolicy",
+    "actions": ["disable"],
+    "resources": [
+      {"designatorType": "Attributes", "attributes": {"kind": "Group", "name": "system:masters"}}
+    ],
+    "posturePolicies": [{"controlID": "C-0002"}]
+  },
+  {
+    "name": "platform-builtin-rbac-c0007",
+    "policyType": "postureExceptionPolicy",
+    "actions": ["disable"],
+    "resources": [
+      {"designatorType": "Attributes", "attributes": {"kind": "Group", "name": "system:masters"}},
+      {"designatorType": "Attributes", "attributes": {"namespace": "kube-system", "kind": "ServiceAccount", "name": "cronjob-controller"}},
+      {"designatorType": "Attributes", "attributes": {"namespace": "kube-system", "kind": "ServiceAccount", "name": "daemon-set-controller"}},
+      {"designatorType": "Attributes", "attributes": {"namespace": "kube-system", "kind": "ServiceAccount", "name": "deployment-controller"}},
+      {"designatorType": "Attributes", "attributes": {"namespace": "kube-system", "kind": "ServiceAccount", "name": "device-taint-eviction-controller"}},
+      {"designatorType": "Attributes", "attributes": {"namespace": "kube-system", "kind": "ServiceAccount", "name": "generic-garbage-collector"}},
+      {"designatorType": "Attributes", "attributes": {"namespace": "kube-system", "kind": "ServiceAccount", "name": "job-controller"}},
+      {"designatorType": "Attributes", "attributes": {"namespace": "kube-system", "kind": "ServiceAccount", "name": "legacy-service-account-token-cleaner"}},
+      {"designatorType": "Attributes", "attributes": {"namespace": "kube-system", "kind": "ServiceAccount", "name": "namespace-controller"}},
+      {"designatorType": "Attributes", "attributes": {"namespace": "kube-system", "kind": "ServiceAccount", "name": "node-controller"}},
+      {"designatorType": "Attributes", "attributes": {"namespace": "kube-system", "kind": "ServiceAccount", "name": "persistent-volume-binder"}},
+      {"designatorType": "Attributes", "attributes": {"namespace": "kube-system", "kind": "ServiceAccount", "name": "pod-garbage-collector"}},
+      {"designatorType": "Attributes", "attributes": {"namespace": "kube-system", "kind": "ServiceAccount", "name": "replicaset-controller"}},
+      {"designatorType": "Attributes", "attributes": {"namespace": "kube-system", "kind": "ServiceAccount", "name": "replication-controller"}},
+      {"designatorType": "Attributes", "attributes": {"namespace": "kube-system", "kind": "ServiceAccount", "name": "statefulset-controller"}},
+      {"designatorType": "Attributes", "attributes": {"namespace": "kube-system", "kind": "ServiceAccount", "name": "token-cleaner"}},
+      {"designatorType": "Attributes", "attributes": {"namespace": "kube-system", "kind": "ServiceAccount", "name": "ttl-after-finished-controller"}},
+      {"designatorType": "Attributes", "attributes": {"kind": "User", "name": "system:kube-controller-manager"}},
+      {"designatorType": "Attributes", "attributes": {"kind": "User", "name": "system:kube-scheduler"}},
+      {"designatorType": "Attributes", "attributes": {"namespace": "kube-system", "kind": "User", "name": "k3s-cloud-controller-manager"}}
+    ],
+    "posturePolicies": [{"controlID": "C-0007"}]
+  },
+  {
+    "name": "platform-builtin-rbac-c0015",
+    "policyType": "postureExceptionPolicy",
+    "actions": ["disable"],
+    "resources": [
+      {"designatorType": "Attributes", "attributes": {"kind": "Group", "name": "system:masters"}},
+      {"designatorType": "Attributes", "attributes": {"namespace": "kube-system", "kind": "ServiceAccount", "name": "bootstrap-signer"}},
+      {"designatorType": "Attributes", "attributes": {"namespace": "kube-system", "kind": "ServiceAccount", "name": "generic-garbage-collector"}},
+      {"designatorType": "Attributes", "attributes": {"namespace": "kube-system", "kind": "ServiceAccount", "name": "namespace-controller"}},
+      {"designatorType": "Attributes", "attributes": {"namespace": "kube-system", "kind": "ServiceAccount", "name": "resourcequota-controller"}},
+      {"designatorType": "Attributes", "attributes": {"namespace": "kube-system", "kind": "ServiceAccount", "name": "storage-version-migrator-controller"}},
+      {"designatorType": "Attributes", "attributes": {"namespace": "kube-system", "kind": "ServiceAccount", "name": "token-cleaner"}},
+      {"designatorType": "Attributes", "attributes": {"kind": "User", "name": "system:kube-controller-manager"}}
+    ],
+    "posturePolicies": [{"controlID": "C-0015"}]
+  },
+  {
+    "name": "platform-builtin-rbac-c0031",
+    "policyType": "postureExceptionPolicy",
+    "actions": ["disable"],
+    "resources": [
+      {"designatorType": "Attributes", "attributes": {"kind": "Group", "name": "system:masters"}},
+      {"designatorType": "Attributes", "attributes": {"namespace": "kube-system", "kind": "ServiceAccount", "name": "generic-garbage-collector"}},
+      {"designatorType": "Attributes", "attributes": {"namespace": "kube-system", "kind": "ServiceAccount", "name": "namespace-controller"}}
+    ],
+    "posturePolicies": [{"controlID": "C-0031"}]
+  },
+  {
+    "name": "platform-builtin-rbac-c0035",
+    "policyType": "postureExceptionPolicy",
+    "actions": ["disable"],
+    "resources": [
+      {"designatorType": "Attributes", "attributes": {"kind": "Group", "name": "system:masters"}}
+    ],
+    "posturePolicies": [{"controlID": "C-0035"}]
+  },
+  {
+    "name": "platform-builtin-rbac-c0037",
+    "policyType": "postureExceptionPolicy",
+    "actions": ["disable"],
+    "resources": [
+      {"designatorType": "Attributes", "attributes": {"kind": "Group", "name": "system:masters"}},
+      {"designatorType": "Attributes", "attributes": {"namespace": "kube-system", "kind": "ServiceAccount", "name": "generic-garbage-collector"}},
+      {"designatorType": "Attributes", "attributes": {"namespace": "kube-system", "kind": "ServiceAccount", "name": "root-ca-cert-publisher"}},
+      {"designatorType": "Attributes", "attributes": {"namespace": "kube-system", "kind": "ServiceAccount", "name": "storage-version-migrator-controller"}}
+    ],
+    "posturePolicies": [{"controlID": "C-0037"}]
+  },
+  {
+    "name": "platform-builtin-rbac-c0053",
+    "policyType": "postureExceptionPolicy",
+    "actions": ["disable"],
+    "resources": [
+      {"designatorType": "Attributes", "attributes": {"namespace": "kube-system", "kind": "ServiceAccount", "name": "attachdetach-controller"}},
+      {"designatorType": "Attributes", "attributes": {"namespace": "kube-system", "kind": "ServiceAccount", "name": "bootstrap-signer"}},
+      {"designatorType": "Attributes", "attributes": {"namespace": "kube-system", "kind": "ServiceAccount", "name": "certificate-controller"}},
+      {"designatorType": "Attributes", "attributes": {"namespace": "kube-system", "kind": "ServiceAccount", "name": "cloud-provider"}},
+      {"designatorType": "Attributes", "attributes": {"namespace": "kube-system", "kind": "ServiceAccount", "name": "clusterrole-aggregation-controller"}},
+      {"designatorType": "Attributes", "attributes": {"namespace": "kube-system", "kind": "ServiceAccount", "name": "coredns"}},
+      {"designatorType": "Attributes", "attributes": {"namespace": "kube-system", "kind": "ServiceAccount", "name": "cronjob-controller"}},
+      {"designatorType": "Attributes", "attributes": {"namespace": "kube-system", "kind": "ServiceAccount", "name": "daemon-set-controller"}},
+      {"designatorType": "Attributes", "attributes": {"namespace": "kube-system", "kind": "ServiceAccount", "name": "deployment-controller"}},
+      {"designatorType": "Attributes", "attributes": {"namespace": "kube-system", "kind": "ServiceAccount", "name": "device-taint-eviction-controller"}},
+      {"designatorType": "Attributes", "attributes": {"namespace": "kube-system", "kind": "ServiceAccount", "name": "disruption-controller"}},
+      {"designatorType": "Attributes", "attributes": {"namespace": "kube-system", "kind": "ServiceAccount", "name": "endpoint-controller"}},
+      {"designatorType": "Attributes", "attributes": {"namespace": "kube-system", "kind": "ServiceAccount", "name": "endpointslice-controller"}},
+      {"designatorType": "Attributes", "attributes": {"namespace": "kube-system", "kind": "ServiceAccount", "name": "endpointslicemirroring-controller"}},
+      {"designatorType": "Attributes", "attributes": {"namespace": "kube-system", "kind": "ServiceAccount", "name": "ephemeral-volume-controller"}},
+      {"designatorType": "Attributes", "attributes": {"namespace": "kube-system", "kind": "ServiceAccount", "name": "expand-controller"}},
+      {"designatorType": "Attributes", "attributes": {"namespace": "kube-system", "kind": "ServiceAccount", "name": "generic-garbage-collector"}},
+      {"designatorType": "Attributes", "attributes": {"namespace": "kube-system", "kind": "ServiceAccount", "name": "horizontal-pod-autoscaler"}},
+      {"designatorType": "Attributes", "attributes": {"namespace": "kube-system", "kind": "ServiceAccount", "name": "job-controller"}},
+      {"designatorType": "Attributes", "attributes": {"namespace": "kube-system", "kind": "ServiceAccount", "name": "kube-apiserver-serving-clustertrustbundle-publisher"}},
+      {"designatorType": "Attributes", "attributes": {"namespace": "kube-system", "kind": "ServiceAccount", "name": "kube-controller-manager"}},
+      {"designatorType": "Attributes", "attributes": {"namespace": "kube-system", "kind": "ServiceAccount", "name": "kube-dns"}},
+      {"designatorType": "Attributes", "attributes": {"namespace": "kube-system", "kind": "ServiceAccount", "name": "kube-scheduler"}},
+      {"designatorType": "Attributes", "attributes": {"namespace": "kube-system", "kind": "ServiceAccount", "name": "leader-election-controller"}},
+      {"designatorType": "Attributes", "attributes": {"namespace": "kube-system", "kind": "ServiceAccount", "name": "legacy-service-account-token-cleaner"}},
+      {"designatorType": "Attributes", "attributes": {"namespace": "kube-system", "kind": "ServiceAccount", "name": "metrics-server"}},
+      {"designatorType": "Attributes", "attributes": {"namespace": "kube-system", "kind": "ServiceAccount", "name": "namespace-controller"}},
+      {"designatorType": "Attributes", "attributes": {"namespace": "kube-system", "kind": "ServiceAccount", "name": "node-controller"}},
+      {"designatorType": "Attributes", "attributes": {"namespace": "kube-system", "kind": "ServiceAccount", "name": "persistent-volume-binder"}},
+      {"designatorType": "Attributes", "attributes": {"namespace": "kube-system", "kind": "ServiceAccount", "name": "pod-garbage-collector"}},
+      {"designatorType": "Attributes", "attributes": {"namespace": "kube-system", "kind": "ServiceAccount", "name": "podcertificaterequestcleaner"}},
+      {"designatorType": "Attributes", "attributes": {"namespace": "kube-system", "kind": "ServiceAccount", "name": "pv-protection-controller"}},
+      {"designatorType": "Attributes", "attributes": {"namespace": "kube-system", "kind": "ServiceAccount", "name": "pvc-protection-controller"}},
+      {"designatorType": "Attributes", "attributes": {"namespace": "kube-system", "kind": "ServiceAccount", "name": "replicaset-controller"}},
+      {"designatorType": "Attributes", "attributes": {"namespace": "kube-system", "kind": "ServiceAccount", "name": "replication-controller"}},
+      {"designatorType": "Attributes", "attributes": {"namespace": "kube-system", "kind": "ServiceAccount", "name": "resource-claim-controller"}},
+      {"designatorType": "Attributes", "attributes": {"namespace": "kube-system", "kind": "ServiceAccount", "name": "resourcequota-controller"}},
+      {"designatorType": "Attributes", "attributes": {"namespace": "kube-system", "kind": "ServiceAccount", "name": "root-ca-cert-publisher"}},
+      {"designatorType": "Attributes", "attributes": {"namespace": "kube-system", "kind": "ServiceAccount", "name": "route-controller"}},
+      {"designatorType": "Attributes", "attributes": {"namespace": "kube-system", "kind": "ServiceAccount", "name": "selinux-warning-controller"}},
+      {"designatorType": "Attributes", "attributes": {"namespace": "kube-system", "kind": "ServiceAccount", "name": "service-account-controller"}},
+      {"designatorType": "Attributes", "attributes": {"namespace": "kube-system", "kind": "ServiceAccount", "name": "service-cidrs-controller"}},
+      {"designatorType": "Attributes", "attributes": {"namespace": "kube-system", "kind": "ServiceAccount", "name": "service-controller"}},
+      {"designatorType": "Attributes", "attributes": {"namespace": "kube-system", "kind": "ServiceAccount", "name": "statefulset-controller"}},
+      {"designatorType": "Attributes", "attributes": {"namespace": "kube-system", "kind": "ServiceAccount", "name": "storage-version-migrator-controller"}},
+      {"designatorType": "Attributes", "attributes": {"namespace": "kube-system", "kind": "ServiceAccount", "name": "token-cleaner"}},
+      {"designatorType": "Attributes", "attributes": {"namespace": "kube-system", "kind": "ServiceAccount", "name": "ttl-after-finished-controller"}},
+      {"designatorType": "Attributes", "attributes": {"namespace": "kube-system", "kind": "ServiceAccount", "name": "ttl-controller"}},
+      {"designatorType": "Attributes", "attributes": {"namespace": "kube-system", "kind": "ServiceAccount", "name": "validatingadmissionpolicy-status-controller"}},
+      {"designatorType": "Attributes", "attributes": {"namespace": "kube-system", "kind": "ServiceAccount", "name": "volumeattributesclass-protection-controller"}}
+    ],
+    "posturePolicies": [{"controlID": "C-0053"}]
+  },
+  {
+    "name": "platform-builtin-rbac-c0063",
+    "policyType": "postureExceptionPolicy",
+    "actions": ["disable"],
+    "resources": [
+      {"designatorType": "Attributes", "attributes": {"kind": "Group", "name": "system:masters"}}
+    ],
+    "posturePolicies": [{"controlID": "C-0063"}]
+  },
+  {
+    "name": "platform-builtin-rbac-c0065",
+    "policyType": "postureExceptionPolicy",
+    "actions": ["disable"],
+    "resources": [
+      {"designatorType": "Attributes", "attributes": {"kind": "Group", "name": "system:masters"}}
+    ],
+    "posturePolicies": [{"controlID": "C-0065"}]
+  },
+  {
+    "name": "platform-builtin-rbac-c0185",
+    "policyType": "postureExceptionPolicy",
+    "actions": ["disable"],
+    "resources": [
+      {"designatorType": "Attributes", "attributes": {"kind": "Group", "name": "system:masters"}}
+    ],
+    "posturePolicies": [{"controlID": "C-0185"}]
+  },
+  {
+    "name": "platform-builtin-rbac-c0186",
+    "policyType": "postureExceptionPolicy",
+    "actions": ["disable"],
+    "resources": [
+      {"designatorType": "Attributes", "attributes": {"kind": "Group", "name": "system:masters"}},
+      {"designatorType": "Attributes", "attributes": {"namespace": "kube-system", "kind": "ServiceAccount", "name": "bootstrap-signer"}},
+      {"designatorType": "Attributes", "attributes": {"namespace": "kube-system", "kind": "ServiceAccount", "name": "generic-garbage-collector"}},
+      {"designatorType": "Attributes", "attributes": {"namespace": "kube-system", "kind": "ServiceAccount", "name": "namespace-controller"}},
+      {"designatorType": "Attributes", "attributes": {"namespace": "kube-system", "kind": "ServiceAccount", "name": "resourcequota-controller"}},
+      {"designatorType": "Attributes", "attributes": {"namespace": "kube-system", "kind": "ServiceAccount", "name": "storage-version-migrator-controller"}},
+      {"designatorType": "Attributes", "attributes": {"namespace": "kube-system", "kind": "ServiceAccount", "name": "token-cleaner"}},
+      {"designatorType": "Attributes", "attributes": {"kind": "User", "name": "system:kube-controller-manager"}}
+    ],
+    "posturePolicies": [{"controlID": "C-0186"}]
+  },
+  {
+    "name": "platform-builtin-rbac-c0187",
+    "policyType": "postureExceptionPolicy",
+    "actions": ["disable"],
+    "resources": [
+      {"designatorType": "Attributes", "attributes": {"kind": "Group", "name": "system:masters"}}
+    ],
+    "posturePolicies": [{"controlID": "C-0187"}]
+  },
+  {
+    "name": "platform-builtin-rbac-c0188",
+    "policyType": "postureExceptionPolicy",
+    "actions": ["disable"],
+    "resources": [
+      {"designatorType": "Attributes", "attributes": {"kind": "Group", "name": "system:masters"}},
+      {"designatorType": "Attributes", "attributes": {"namespace": "kube-system", "kind": "ServiceAccount", "name": "daemon-set-controller"}},
+      {"designatorType": "Attributes", "attributes": {"namespace": "kube-system", "kind": "ServiceAccount", "name": "job-controller"}},
+      {"designatorType": "Attributes", "attributes": {"namespace": "kube-system", "kind": "ServiceAccount", "name": "persistent-volume-binder"}},
+      {"designatorType": "Attributes", "attributes": {"namespace": "kube-system", "kind": "ServiceAccount", "name": "replicaset-controller"}},
+      {"designatorType": "Attributes", "attributes": {"namespace": "kube-system", "kind": "ServiceAccount", "name": "replication-controller"}},
+      {"designatorType": "Attributes", "attributes": {"namespace": "kube-system", "kind": "ServiceAccount", "name": "statefulset-controller"}}
+    ],
+    "posturePolicies": [{"controlID": "C-0188"}]
+  },
+  {
+    "name": "platform-builtin-rbac-c0191",
+    "policyType": "postureExceptionPolicy",
+    "actions": ["disable"],
+    "resources": [
+      {"designatorType": "Attributes", "attributes": {"kind": "Group", "name": "system:masters"}},
+      {"designatorType": "Attributes", "attributes": {"namespace": "kube-system", "kind": "ServiceAccount", "name": "clusterrole-aggregation-controller"}}
+    ],
+    "posturePolicies": [{"controlID": "C-0191"}]
+  },
+  {
+    "name": "platform-builtin-rbac-c0278",
+    "policyType": "postureExceptionPolicy",
+    "actions": ["disable"],
+    "resources": [
+      {"designatorType": "Attributes", "attributes": {"kind": "Group", "name": "system:masters"}},
+      {"designatorType": "Attributes", "attributes": {"namespace": "kube-system", "kind": "ServiceAccount", "name": "persistent-volume-binder"}}
+    ],
+    "posturePolicies": [{"controlID": "C-0278"}]
+  },
+  {
+    "name": "platform-builtin-rbac-c0279",
+    "policyType": "postureExceptionPolicy",
+    "actions": ["disable"],
+    "resources": [
+      {"designatorType": "Attributes", "attributes": {"kind": "Group", "name": "system:masters"}},
+      {"designatorType": "Attributes", "attributes": {"namespace": "kube-system", "kind": "ServiceAccount", "name": "generic-garbage-collector"}},
+      {"designatorType": "Attributes", "attributes": {"namespace": "kube-system", "kind": "ServiceAccount", "name": "namespace-controller"}},
+      {"designatorType": "Attributes", "attributes": {"kind": "User", "name": "kube-apiserver"}}
+    ],
+    "posturePolicies": [{"controlID": "C-0279"}]
+  },
+  {
+    "name": "platform-builtin-rbac-c0280",
+    "policyType": "postureExceptionPolicy",
+    "actions": ["disable"],
+    "resources": [
+      {"designatorType": "Attributes", "attributes": {"kind": "Group", "name": "system:masters"}},
+      {"designatorType": "Attributes", "attributes": {"namespace": "kube-system", "kind": "ServiceAccount", "name": "certificate-controller"}},
+      {"designatorType": "Attributes", "attributes": {"namespace": "kube-system", "kind": "ServiceAccount", "name": "generic-garbage-collector"}}
+    ],
+    "posturePolicies": [{"controlID": "C-0280"}]
+  },
+  {
+    "name": "platform-builtin-rbac-c0281",
+    "policyType": "postureExceptionPolicy",
+    "actions": ["disable"],
+    "resources": [
+      {"designatorType": "Attributes", "attributes": {"kind": "Group", "name": "system:masters"}},
+      {"designatorType": "Attributes", "attributes": {"namespace": "kube-system", "kind": "ServiceAccount", "name": "generic-garbage-collector"}},
+      {"designatorType": "Attributes", "attributes": {"namespace": "kube-system", "kind": "ServiceAccount", "name": "namespace-controller"}}
+    ],
+    "posturePolicies": [{"controlID": "C-0281"}]
+  },
+  {
+    "name": "platform-builtin-rbac-c0282",
+    "policyType": "postureExceptionPolicy",
+    "actions": ["disable"],
+    "resources": [
+      {"designatorType": "Attributes", "attributes": {"kind": "Group", "name": "system:masters"}},
+      {"designatorType": "Attributes", "attributes": {"kind": "User", "name": "system:kube-controller-manager"}}
+    ],
+    "posturePolicies": [{"controlID": "C-0282"}]
   }
 ]
