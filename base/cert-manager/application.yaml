@@ -41,12 +41,15 @@ spec:
             enabled: true
 
         securityContext:
+          runAsUser: 65532
           runAsGroup: 65532
         webhook:
           securityContext:
+            runAsUser: 65532
             runAsGroup: 65532
         cainjector:
           securityContext:
+            runAsUser: 65532
             runAsGroup: 65532
 
         # A post-install Helm hook, which ArgoCD replays as a PostSync job on
