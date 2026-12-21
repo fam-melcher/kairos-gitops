@@ -10,3 +10,8 @@ spec:
   # (gateway.controllerName), upstream's v1.8.3 quickstart, and a running
   # deployment in a sibling repo.
   controllerName: gateway.envoyproxy.io/gatewayclass-controller
+  parametersRef:
+    group: gateway.envoyproxy.io
+    kind: EnvoyProxy
+    name: envoy-gateway
+    namespace: envoy-gateway-system
