@@ -42,6 +42,15 @@ resources from the count.
 | C-0193, C-0202 Pod Security admission | Namespace `cilium-secrets` | Created by the Cilium chart, holds only Secrets and runs no pods. The cluster default `restricted` applies. |
 | C-0012 Applications credentials in configuration files | ConfigMaps `harbor-core` and `harbor-jobservice-env` (namespace `harbor`); ConfigMap `cilium-config` (namespace `kube-system`); Deployment `keycloak-operator` (namespace `keycloak`); Deployment `controller` (namespace `metallb-system`) | The scanner matches names, not values: `REGISTRY_CREDENTIAL_USERNAME` (a user name) and `TOKEN_SERVICE_URL` in the Harbor ConfigMaps, `hubble-tls-key-file` and `policy-secrets-*` settings in `cilium-config`, `KEYCLOAK`-named image and namespace variables in `keycloak-operator`, `METALLB_ML_SECRET_NAME` (a Secret's name) in the MetalLB controller. No credential is stored in them (checked 2026-12-20). |
 | C-0262 Anonymous access enabled | ClusterRoleBinding `system:public-info-viewer` | Kubernetes default: version and health URLs only. Guarded by the ValidatingAdmissionPolicies `restrict-anonymous-rbac-bindings` and `restrict-anonymous-rbac-role` (ADR 0034). |
+| C-0211 Apply security context | Entry `security-context-c0211`: every workload, one namespace, kind and name each; namespace `kairos-system` as a whole; ARC listener and runner pods by name pattern | Two of its rules (`set-seLinuxOptions`, `set-fsgroupchangepolicy-value`) fail whatever we harden: SELinux is off, and `seLinuxOptions: {}` would pass without doing anything. We do not game it (ADR 0035). |
+| C-0013 Non-root containers | Entry `accepted-gaps-c0013`: argocd, metallb, `harbor-pull-test`, Harbor, Keycloak, realm import Job, ARC runner pods; namespace `kairos-system` as a whole | Accepted gaps with a reason each (ADR 0035). Separate from C-0017 so one gap never hides a regression in the other. |
+| C-0017 Immutable container filesystem | Entry `accepted-gaps-c0017`: Harbor, Keycloak, realm import Job, ARC runner pods; namespace `kairos-system` as a whole | Accepted gaps with a reason each (ADR 0035). Hardened workloads never go into these two entries. |
+
+C-0013 and C-0017 are the guard for security context. A new or regressed
+workload shows up there, because only the listed gaps are excepted.
+
+With exceptions applied, C-0211 failed must be 0. Any failure is a new or
+renamed workload.
 
 ## Checks the exceptions cannot do
 
