@@ -45,6 +45,14 @@ spec:
                         capabilities:
                           drop: [ALL]
                         runAsGroup: 1000
+                        readOnlyRootFilesystem: true
+                      env:
+                        - name: JAVA_TOOL_OPTIONS
+                          value: -XX:-UsePerfData
+                        - name: QUARKUS_VERTX_CACHING
+                          value: "false"
+                        - name: QUARKUS_VERTX_CLASSPATH_RESOLVING
+                          value: "false"
   destination:
     server: https://kubernetes.default.svc
     namespace: keycloak
