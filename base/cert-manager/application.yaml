@@ -40,6 +40,15 @@ spec:
           gatewayAPI:
             enabled: true
 
+        securityContext:
+          runAsGroup: 65532
+        webhook:
+          securityContext:
+            runAsGroup: 65532
+        cainjector:
+          securityContext:
+            runAsGroup: 65532
+
         # A post-install Helm hook, which ArgoCD replays as a PostSync job on
         # every sync. It is an install-time smoke test with no ongoing value.
         startupapicheck:
