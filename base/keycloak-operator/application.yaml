@@ -44,6 +44,7 @@ spec:
                         allowPrivilegeEscalation: false
                         capabilities:
                           drop: [ALL]
+                        runAsGroup: 1000
   destination:
     server: https://kubernetes.default.svc
     namespace: keycloak
