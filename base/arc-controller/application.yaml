@@ -27,6 +27,8 @@ spec:
           allowPrivilegeEscalation: false
           capabilities:
             drop: [ALL]
+          readOnlyRootFilesystem: true
+          runAsGroup: 65532
   destination:
     server: https://kubernetes.default.svc
     namespace: arc-system
