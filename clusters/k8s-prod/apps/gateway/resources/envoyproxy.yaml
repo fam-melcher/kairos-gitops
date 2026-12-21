@@ -1,0 +1,18 @@
+apiVersion: gateway.envoyproxy.io/v1alpha1
+kind: EnvoyProxy
+metadata:
+  name: envoy-gateway
+  namespace: envoy-gateway-system
+  annotations:
+    # Applied before the GatewayClass that references it.
+    argocd.argoproj.io/sync-wave: "-1"
+spec:
+  provider:
+    type: Kubernetes
+    kubernetes:
+      envoyDeployment:
+        container:
+          securityContext:
+            # Envoy Gateway also copies this to the shutdown-manager, which
+            # already has its own /tmp emptyDir. See ADR 0035.
+            readOnlyRootFilesystem: true
