@@ -10,6 +10,11 @@ spec:
       # scripts/render-cilium.sh feeds these exact values to `helm template`
       # for the migration (docs/runbooks/cilium-migration.md).
       values: |
+        # cilium-envoy never calls the API (ADR 0039).
+        serviceAccounts:
+          envoy:
+            automount: false
+
         # Every node is a server: each agent talks to its own API server, so
         # it does not depend on the VIP, which kube-vip serves from pods that
         # need Cilium's Service routing.

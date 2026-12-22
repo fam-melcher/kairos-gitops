@@ -60,6 +60,8 @@ spec:
   bootstrapAdmin:
     user:
       secret: keycloak-bootstrap-admin
+  # Keycloak never calls the Kubernetes API (ADR 0039).
+  automountServiceAccountToken: false
   # Pod Security restricted (ADR 0025). The CR has no securityContext field;
   # the operator uses this template as the base and keeps both settings.
   unsupported:
