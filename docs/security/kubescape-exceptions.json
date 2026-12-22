@@ -436,5 +436,23 @@
       {"designatorType": "Attributes", "attributes": {"kind": "User", "name": "system:kube-controller-manager"}}
     ],
     "posturePolicies": [{"controlID": "C-0282"}]
+  },
+  {
+    "name": "nodeop-host-privileges",
+    "policyType": "postureExceptionPolicy",
+    "actions": ["disable"],
+    "resources": [
+      {"designatorType": "Attributes", "attributes": {"namespace": "kairos-system", "kind": "Job|Pod", "kairos.io/nodeop": ".+"}}
+    ],
+    "posturePolicies": [
+      {"controlID": "C-0057"},
+      {"controlID": "C-0038"},
+      {"controlID": "C-0275"},
+      {"controlID": "C-0048"},
+      {"controlID": "C-0045"},
+      {"controlID": "C-0016"},
+      {"controlID": "C-0055"},
+      {"controlID": "C-0210"}
+    ]
   }
 ]
