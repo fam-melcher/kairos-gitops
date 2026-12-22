@@ -11,13 +11,17 @@ spec:
     - server: https://kubernetes.default.svc
       namespace: kairos-system
   # This is the narrowest project in the repo, and the app with the most
-  # consequential object. Exactly two kinds: the namespace the operator runs its
-  # privileged Jobs in, and the CR that starts an upgrade. A NodeOp — the
-  # run-any-command kind — is deliberately absent: adding one is a reviewed
-  # amendment, not something an edit under upgrades/ can reach (ADR 0014).
+  # consequential object. Exactly three kinds: the namespace the operator runs
+  # its privileged Jobs in, its default ServiceAccount (token mount off, ADR
+  # 0039; no RBAC kind is allowed, so it can grant nothing), and the CR that
+  # starts an upgrade. A NodeOp — the run-any-command kind — is deliberately
+  # absent: adding one is a reviewed amendment, not something an edit under
+  # upgrades/ can reach (ADR 0014).
   clusterResourceWhitelist:
     - group: ""
       kind: Namespace
   namespaceResourceWhitelist:
+    - group: ""
+      kind: ServiceAccount
     - group: operator.kairos.io
       kind: NodeOpUpgrade
