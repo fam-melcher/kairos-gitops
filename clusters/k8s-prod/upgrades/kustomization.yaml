@@ -3,6 +3,7 @@ kind: Kustomization
 
 resources:
   - namespace.yaml
+  - serviceaccount-default.yaml
   # Exactly one NodeOpUpgrade is listed here and stays listed, so new and
   # replaced nodes are upgraded too. The next round replaces it: a new file and
   # object name carrying the target version, never an edit of the old one.
