@@ -35,7 +35,9 @@ exists for it.
   NodeOp CRD has no field for a ServiceAccount or for automount, so the only
   lever is the ServiceAccount itself. `serviceaccount-default.yaml` in the
   upgrades directory (prod and dev) sets `automountServiceAccountToken: false`
-  on `kairos-system/default`. Kubescape honours the ServiceAccount setting when
+  on `kairos-system/default`; the AppProject `kairos-upgrade` allows the kind
+  `ServiceAccount` for this (no RBAC kind, so the project still cannot grant
+  anything). Kubescape honours the ServiceAccount setting when
   the pod spec leaves the field unset; patching the account live made the 32 Job
   findings disappear from all three controls.
 - **Keycloak.** The operator (26.8.3) sets `automountServiceAccountToken: true`
