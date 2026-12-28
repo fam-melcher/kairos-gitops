@@ -33,6 +33,9 @@ fields, so we have nothing to harden in our manifests. The namespace is
 privileged for this reason (ADR 0016, ADR 0025). NodeOp Jobs are kept on
 purpose and never deleted, so every new NodeOp adds more of these findings.
 
+*2026-12-28: amended by ADR 0040.* Finished NodeOp Jobs now expire 7
+days after they finish, so the counts above are a snapshot.
+
 ## Decision
 
 One exception entry, `nodeop-host-privileges`, disables the eight controls

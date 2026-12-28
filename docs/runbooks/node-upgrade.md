@@ -122,6 +122,10 @@ gets it within about five minutes (already-upgraded nodes are skipped by
 preflight). The next round replaces it — see
 [ADR 0018](../adr/0018-persistent-upgrade-round-and-automated-proposals.md).
 
+Read a round's Job logs within 7 days after each Job finished
+(`kubectl -n kairos-system logs job/<name>`). Then Kubernetes removes the Job
+and only the NodeOp status message remains (ADR 0040).
+
 ## Stopping automatic rounds
 
 Auto-lane pull requests merge themselves once the required checks pass. To stop
