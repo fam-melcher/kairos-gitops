@@ -5,7 +5,7 @@ metadata:
   namespace: argocd
 spec:
   source:
-    targetRevision: "1.20.5"
+    targetRevision: "1.20.6"
     helm:
       # scripts/render-cilium.sh feeds these exact values to `helm template`
       # for the migration (docs/runbooks/cilium-migration.md).
