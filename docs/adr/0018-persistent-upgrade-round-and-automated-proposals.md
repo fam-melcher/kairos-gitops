@@ -153,7 +153,9 @@ lane merges without a person.
 - The round file must never be replaced while a round is running. Merging
   prunes the in-flight object, and the controller does not uncordon on
   deletion, so the node stays cordoned. The rule in the runbook applies to
-  every round, now including the automated ones.
+  every round, now including the automated ones. From kairos-operator v0.5.0
+  (2026-12-28 note): the controller does uncordon on deletion for a node that
+  is still draining.
 - The paired `kairos-configs` change to `scripts/build-iso.sh` stays useful:
   a node installed from a current ISO boots current and needs no extra
   reboot from the round.
