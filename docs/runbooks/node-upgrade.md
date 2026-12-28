@@ -7,7 +7,8 @@ this is the procedure.
 **Do not land any change under `clusters/<cluster>/upgrades/` while a round is
 running.** `prune: true` deletes the in-flight object, which cascade-deletes its
 `NodeOp` and Jobs, and the controller does not uncordon on deletion — the node
-stays cordoned with nothing left to release it.
+stays cordoned with nothing left to release it. From operator v0.5.0 the only
+exception is a node that is still draining: it is uncordoned.
 
 ## 1. Before the pull request
 
@@ -88,13 +89,24 @@ kubectl get nodes -w
 kubectl -n kairos-system get nodeop <name> -o jsonpath='{.status.nodeStatuses}' | jq
 ```
 
-Expected per node: `Preflight` → `Running` → `Completed` with
+Expected per node: `Preflight` → `Draining` → `Running` → `Completed` with
 `rebootStatus: pending` → node goes NotReady → node returns Ready →
 `rebootStatus: completed`, and only then does the next node start. A node
 already at the target version is skipped by preflight without a reboot.
 
-If a node fails, the round stops there by `stopOnFailure`. The failed node stays
-cordoned on purpose — see [node-upgrade-abort.md](node-upgrade-abort.md) and
+From operator v0.5.0, a drain that has not finished within 5 minutes marks the
+node Failed and uncordons it. With `stopOnFailure: true` that stops the round,
+and its name is burned: start a new round with a new name (ADR 0018). A
+`NodeOpUpgrade` cannot change the timeout. It creates the `NodeOp` with
+`DrainOptions{Enabled: true}` only, and its spec has no drain field. The node
+status message names the Pods that blocked the drain (`Drain timed out after
+5m0s; waiting for Pods to leave the node: …`). The same 5 minutes also cover
+the wait for the reboot Pod to be ready, including its image pull; the message
+then says so instead of naming Pods. A CNPG instance can take up to
+180 s to stop (ADR 0021), which leaves about 2 minutes of margin.
+
+If a node fails, the round stops there by `stopOnFailure`. Except after a drain
+timeout (above), the failed node stays cordoned on purpose — see [node-upgrade-abort.md](node-upgrade-abort.md) and
 [node-upgrade-rollback.md](node-upgrade-rollback.md).
 
 ## 4. After

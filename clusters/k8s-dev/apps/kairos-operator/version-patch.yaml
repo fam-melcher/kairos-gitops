@@ -5,11 +5,11 @@ metadata:
   namespace: argocd
 spec:
   source:
-    targetRevision: "v0.4.0"
+    targetRevision: "v0.5.1"
     # config/default at a tag still names the previous release's images: the
     # bump commit lands after the tag. These pins move with targetRevision; the
     # operator image also feeds OPERATOR_IMAGE, the reboot pod's image (ADR 0012).
     kustomize:
       images:
-        - quay.io/kairos/operator:v0.4.0@sha256:0d9b340727e52be45a74097cdf90190a296707fbe33e8620be2b96e412c5de07
-        - quay.io/kairos/operator-node-labeler:v0.4.0@sha256:b53badbf5f5b21d63284abb842e32da1194ebc3fba0b5062cbf80b45a2f4d51e
+        - quay.io/kairos/operator:v0.5.1@sha256:346fa2e53376788ad20e15d73643799bcb1864989afdf0a4a1018d36431db266
+        - quay.io/kairos/operator-node-labeler:v0.5.1@sha256:a5617366b7ece9f7e613dd6e1e05a49bb605c53c6d81691baf269346552b54af

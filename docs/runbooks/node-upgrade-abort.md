@@ -12,7 +12,8 @@ Use when a round must stop before the next node starts.
 2. `kairos-upgrade` now shows `OutOfSync`. That is expected.
 
 3. **Uncordon by hand.** Deletion does not uncordon: the controller's deletion
-   path only removes its ClusterRoleBinding.
+   path only removes its ClusterRoleBinding. The exception, from operator
+   v0.5.0, is a node that is still draining: it is uncordoned.
 
    ```sh
    kubectl get nodes            # look for SchedulingDisabled
