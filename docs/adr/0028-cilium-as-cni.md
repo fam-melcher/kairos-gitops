@@ -91,3 +91,8 @@ repository; the snapshot is the faster way back.
   renders the manifest with these values on every boot, on existing and new
   servers (ADR 0030).
 - Debugging moves from iptables to `cilium` and `hubble` tooling.
+- *2026-12-28:* the agent and Envoy DaemonSets roll out one node at a time
+  (`maxUnavailable: 1`). The chart default of 2 restarted two of the three
+  agents together on the 1.20.6 upgrade, and the kube-vip lease moved to
+  another node at 20:18 UTC (kube-vip logs). One at a time limits that to one
+  node's restart; it does not stop the lease from moving.

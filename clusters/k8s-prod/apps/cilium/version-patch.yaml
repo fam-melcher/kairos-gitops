@@ -56,9 +56,16 @@ spec:
         operator:
           prometheus:
             enabled: true
+        # One node at a time on upgrades (chart default 2 of our 3, ADR 0028).
+        updateStrategy:
+          rollingUpdate:
+            maxUnavailable: 1
         envoy:
           prometheus:
             enabled: true
+          updateStrategy:
+            rollingUpdate:
+              maxUnavailable: 1
 
         hubble:
           metrics:
