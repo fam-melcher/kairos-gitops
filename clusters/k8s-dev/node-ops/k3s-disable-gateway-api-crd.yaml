@@ -65,3 +65,4 @@ spec:
   rebootOnSuccess: true
   concurrency: 1
   stopOnFailure: true
+  jobTTLSecondsAfterFinished: 604800
