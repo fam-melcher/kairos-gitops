@@ -236,6 +236,10 @@ pull request changed:
    operations on both sides, and counts only what is new or changed. A document
    carried along unchanged by an edit elsewhere in the same file does not count,
    and a rename with no content change does not count.
+
+   *2026-12-28: amended by ADR 0040.* The canonical form leaves out
+   `spec.jobTTLSecondsAfterFinished`, so a change to only that field does not
+   count as altered. It starts no node work.
 2. **Bounded blast radius.** Every introduced or altered
    `NodeOp`/`NodeOpUpgrade` must either name one node with
    `kubernetes.io/hostname`, or be a `NodeOpUpgrade` taking the cluster one node

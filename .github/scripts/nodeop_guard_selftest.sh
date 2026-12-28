@@ -22,7 +22,7 @@ failures=0
 cases=0
 # Every case below must run. A case deleted or commented out would otherwise
 # lower the bar in silence, which is the failure mode this script exists for.
-expected_cases=33
+expected_cases=37
 
 good_nodeop() {
   # $1 = metadata.name, $2 = hostname
@@ -94,6 +94,14 @@ reset_repo() {
   git add -A
   git commit -q -m base
   base="$(git rev-parse HEAD)"
+}
+
+commit_base() {
+  # Make the current tree the merge base, for cases that need two node
+  # operations already tracked.
+  git -C "${repo}" add -A
+  git -C "${repo}" commit -q -m base-two
+  base="$(git -C "${repo}" rev-parse HEAD)"
 }
 
 run_case() {
@@ -366,6 +374,74 @@ run_case 1 "cluster-wide NodeOp with preflight, without stopOnFailure"
 reset_repo
 canary_nodeop_preflight round-one 2 true > clusters/demo/apps/thing/a.yaml
 run_case 1 "cluster-wide NodeOp with preflight, concurrency 2"
+
+# 34. two tracked node operations that change only in
+#     spec.jobTTLSecondsAfterFinished. It starts no node work, so both are
+#     carried. This is the case the guard used to fail with exit 1.
+reset_repo
+good_nodeop upgrade-a node-a > clusters/demo/apps/thing/a.yaml
+good_nodeop upgrade-b node-b > clusters/demo/apps/thing/b.yaml
+commit_base
+printf '  jobTTLSecondsAfterFinished: 604800\n' >> clusters/demo/apps/thing/a.yaml
+printf '  jobTTLSecondsAfterFinished: 604800\n' >> clusters/demo/apps/thing/b.yaml
+run_case 0 "two node operations changed only in the job TTL"
+
+# 35. the TTL does not hide another change: A gets the TTL and a new image, B
+#     only a new image, so both are altered
+reset_repo
+good_nodeop upgrade-a node-a > clusters/demo/apps/thing/a.yaml
+good_nodeop upgrade-b node-b > clusters/demo/apps/thing/b.yaml
+commit_base
+printf '  jobTTLSecondsAfterFinished: 604800\n' >> clusters/demo/apps/thing/a.yaml
+sed -i.bak 's|image: example.invalid/image:tag|image: example.invalid/image:new|' \
+  clusters/demo/apps/thing/a.yaml clusters/demo/apps/thing/b.yaml
+rm -f clusters/demo/apps/thing/*.bak
+run_case 1 "job TTL plus an image change, beside another image change"
+
+# 36. a new document is introduced even when it carries a TTL, and an existing
+#     document with a changed image is altered: two in one pull request
+reset_repo
+good_nodeop upgrade-a node-a > clusters/demo/apps/thing/a.yaml
+commit_base
+sed -i.bak 's|image: example.invalid/image:tag|image: example.invalid/image:new|' \
+  clusters/demo/apps/thing/a.yaml
+rm -f clusters/demo/apps/thing/a.yaml.bak
+{ good_nodeop upgrade-c node-c; printf '  jobTTLSecondsAfterFinished: 604800\n'; } \
+  > clusters/demo/apps/thing/c.yaml
+run_case 1 "a new node operation with a TTL beside an altered one"
+
+# 37. mutation safety: two documents that share one spec through a YAML anchor
+#     (possible in a raw directory source; kustomize output has no anchors).
+#     Both change only in the TTL, so they are carried like case 34, exit 0.
+#     canonical() works on a copy, so dropping the field for one document
+#     cannot change the other.
+reset_repo
+alias_list() {
+  cat <<YAML
+apiVersion: v1
+kind: List
+items:
+  - apiVersion: operator.kairos.io/v1alpha1
+    kind: NodeOpUpgrade
+    metadata:
+      name: upgrade-a
+    spec: &shared
+      image: example.invalid/image:tag
+      nodeSelector:
+        matchLabels:
+          kubernetes.io/hostname: node-a
+$1
+  - apiVersion: operator.kairos.io/v1alpha1
+    kind: NodeOpUpgrade
+    metadata:
+      name: upgrade-b
+    spec: *shared
+YAML
+}
+alias_list '' > clusters/demo/apps/thing/alias.yaml
+commit_base
+alias_list '      jobTTLSecondsAfterFinished: 604800' > clusters/demo/apps/thing/alias.yaml
+run_case 0 "two documents sharing a spec through an alias, TTL only"
 
 cd /
 if [ "${failures}" -ne 0 ]; then
