@@ -54,6 +54,16 @@ Renovate, configured in `.github/renovate.json5`.
   no reviews, only assigns the owner, since `main` needs no approvals. There
   is no hourly cap on new PRs, and schedules run in Europe/Berlin time.
 
+  *2026-12-28:* the hand-reviewed list in `.github/renovate.json5` is longer
+  than the one above. It also holds Cilium (the network of every pod, ADR 0028),
+  the Ceph-CSI Operator and its image (it manages the storage driver, ADR 0020),
+  the ARC charts (they ship CRDs; ARC is ADR 0023), Harbor and our Grype adapter
+  (Harbor runs database migrations, the adapter is our own build; both ADR
+  0024), and the `curl-jq` image of the Harbor config job, which configures
+  Harbor through its API. Their PRs are labelled `manual-review` and assigned to
+  the owner whatever the update type, so a `patch` label means the PR merges
+  once the required checks pass.
+
 ## Open
 
 How Renovate runs is not decided: the hosted Mend Renovate GitHub App (free, no
