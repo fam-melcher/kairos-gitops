@@ -9,6 +9,7 @@ copies free to drift apart.
 """
 
 import codecs
+import copy
 import sys
 
 import yaml
@@ -133,6 +134,19 @@ def node_ops(text, path):
 
 
 def canonical(document):
+    """Dump a document for comparison only; the result is lossy.
+
+    spec.jobTTLSecondsAfterFinished is left out, so a document that differs
+    from another only in that field compares equal. Setting it starts no node
+    work: kairos-operator v0.5.1 sets it on a Job only after the node's outcome
+    is stored, and editing a NodeOp's spec does not re-run a node that has a
+    status (ADR 0040). The input is never changed; YAML aliases can make
+    documents share one spec.
+    """
+    document = copy.deepcopy(document)
+    spec = document.get("spec") if isinstance(document, dict) else None
+    if isinstance(spec, dict):
+        spec.pop("jobTTLSecondsAfterFinished", None)
     return yaml.safe_dump(document, sort_keys=True, default_flow_style=False)
 
 

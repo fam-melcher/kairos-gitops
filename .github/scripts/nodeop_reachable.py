@@ -18,6 +18,10 @@ newly reachable:
    node at a time with concurrency: 1 and stopOnFailure: true (rules and
    evidence in nodeop_common.check_bounded).
 
+A node operation counts as newly reachable when no document equal to it, under
+nodeop_common.canonical, was reachable at the base. That comparison ignores
+spec.jobTTLSecondsAfterFinished, which starts no node work (ADR 0040).
+
 Reachability is ArgoCD's own closure, walked the way ArgoCD walks it. The seeds
 are `clusters/*/` — the paths kairos-configs points each cluster's root
 Application at (README; kairos-configs ADR 0015). Each root is rendered the way

@@ -34,7 +34,9 @@ so the comparison is on parsed data: reordering a mapping, changing quoting
 style, or editing a comment does not make a document count as altered, while
 any change to a value does. That catches documents appended to an already
 tracked file, ignores a document merely carried along by an edit elsewhere in
-the same file, and follows renames.
+the same file, and follows renames. The one value left out of the comparison is
+spec.jobTTLSecondsAfterFinished, which starts no node work
+(nodeop_common.canonical, ADR 0040).
 
 Rename detection is on (`-M`); copy detection (`-C`) is deliberately off, so a
 copied file is reported as an addition and its node operations count as

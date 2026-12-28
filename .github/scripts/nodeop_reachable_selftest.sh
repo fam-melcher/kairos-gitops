@@ -26,7 +26,7 @@ failures=0
 cases=0
 # Every case below must run. A case deleted or commented out would otherwise
 # lower the bar in silence, which is the failure mode this script exists for.
-expected_cases=41
+expected_cases=42
 
 SELF_REPO="https://github.com/fam-melcher/kairos-gitops"
 
@@ -518,6 +518,20 @@ seed_pair
 canary_nodeop_preflight round-one 2 > "${head}/clusters/demo/content/a.yaml"
 reference "${head}" a.yaml
 run_case 1 "a reachable cluster-wide NodeOp with preflight, concurrency 2"
+
+# 39. two referenced node operations that change only in
+#     spec.jobTTLSecondsAfterFinished, which starts no node work. Both are
+#     carried at the same root, so nothing is newly reachable.
+seed_pair
+for tree in "${base}" "${head}"; do
+  node_op upgrade-a node-a > "${tree}/clusters/demo/content/a.yaml"
+  node_op upgrade-b node-b > "${tree}/clusters/demo/content/b.yaml"
+  reference "${tree}" a.yaml
+  reference "${tree}" b.yaml
+done
+printf '  jobTTLSecondsAfterFinished: 604800\n' >> "${head}/clusters/demo/content/a.yaml"
+printf '  jobTTLSecondsAfterFinished: 604800\n' >> "${head}/clusters/demo/content/b.yaml"
+run_case 0 "two reachable node operations changed only in the job TTL"
 
 if [ "${cases}" -ne "${expected_cases}" ]; then
   echo "nodeop-reachable self-test: ran ${cases} cases, expected ${expected_cases}"
