@@ -140,7 +140,9 @@ every one of them.
 - **Rounds are indivisible.** Do not land any change to `upgrades/` while a round
   is running: `prune` deletes the in-flight `NodeOpUpgrade`, which
   cascade-deletes its `NodeOp` and Jobs, and `handleDeletion` does not uncordon —
-  the node stays cordoned with nothing left to release it.
+  the node stays cordoned with nothing left to release it. From kairos-operator
+  v0.5.0 (2026-12-28 note): a node that is still draining is uncordoned when
+  its `NodeOp` is deleted.
 - **The preflight deadline is 120 seconds and not configurable from this CRD**
   (`buildUpgradePreflight` hard-codes it). That budget covers pulling *and*
   unpacking the upgrade image on the node. Pre-pull the target image on every

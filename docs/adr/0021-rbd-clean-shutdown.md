@@ -111,6 +111,13 @@ Two control runs showed that a reboot with no RBD device still mapped is
 fast with or without the unit. One was a run where the database had no
 clients, and one a manual drain that waited for the Pod to go.
 
+From kairos-operator v0.5.0 (2026-12-28 note): this supersedes the v0.4.0 drain
+behaviour described in Context and Validation. The drain now waits for evicted
+Pods to finish terminating, bounded by `drainOptions.timeoutSeconds` (default
+5 minutes). It still does not wait for the CSI detach (`VolumeAttachment`).
+`rbd-clean-shutdown` therefore stays: it also covers that gap, any reboot
+without a drain, and a drain that times out. Not yet re-validated on v0.5.
+
 ## Consequences
 
 - One more reboot per node, one node at a time, to activate the unit.
