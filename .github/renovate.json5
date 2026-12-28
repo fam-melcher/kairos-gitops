@@ -279,6 +279,9 @@
         "registry.gitlab.com/gitlab-ci-utils/curl-jq",
       ],
       automerge: false,
+      // Not "patch": that label reads as "merges by itself".
+      labels: ["manual-review"],
+      assignees: ["Vonor"],
     },
   ],
 }
