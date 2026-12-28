@@ -4,7 +4,7 @@ kind: Kustomization
 # Upstream's all-in-one install.yaml; the sibling install-openshift.yaml needs a
 # SecurityContextConstraints CRD that k3s lacks.
 resources:
-  - https://raw.githubusercontent.com/ceph/ceph-csi-operator/v1.1.0/deploy/all-in-one/install.yaml
+  - https://raw.githubusercontent.com/ceph/ceph-csi-operator/v1.1.1/deploy/all-in-one/install.yaml
 
 # Pod Security (ADR 0025): the namespace is privileged because the RBD node
 # plugin runs here with host access; the operator itself meets restricted.
