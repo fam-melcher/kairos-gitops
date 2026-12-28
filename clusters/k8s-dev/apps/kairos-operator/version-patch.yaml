@@ -5,7 +5,7 @@ metadata:
   namespace: argocd
 spec:
   source:
-    targetRevision: "v0.4.0"
+    targetRevision: "v0.5.0"
     # config/default at a tag still names the previous release's images: the
     # bump commit lands after the tag. These pins move with targetRevision; the
     # operator image also feeds OPERATOR_IMAGE, the reboot pod's image (ADR 0012).
