@@ -64,6 +64,16 @@
       datasourceTemplate: "github-tags",
     },
     {
+      // The operator image pinned next to the install.yaml URL above; the
+      // regex expects name, newTag and digest in that order.
+      customType: "regex",
+      managerFilePatterns: ["/^clusters/[^/]+/apps/ceph-csi-operator/resources/kustomization\\.yaml$/"],
+      matchStrings: [
+        "name: (?<depName>quay\\.io/cephcsi/ceph-csi-operator)\\s+newTag: (?<currentValue>v[^\\s]+)\\s+digest: (?<currentDigest>sha256:[a-f0-9]{64})",
+      ],
+      datasourceTemplate: "docker",
+    },
+    {
       customType: "regex",
       managerFilePatterns: ["/^clusters/[^/]+/apps/keycloak-operator/version-patch\\.yaml$/"],
       matchStrings: ["targetRevision: \"?(?<currentValue>v?\\d[^\"\\s]*)\"?"],
@@ -228,6 +238,11 @@
       groupName: "kairos-operator",
     },
     {
+      // The install.yaml and the operator image it may not name move as one.
+      matchDepNames: ["ceph/ceph-csi-operator", "quay.io/cephcsi/ceph-csi-operator"],
+      groupName: "ceph-csi-operator",
+    },
+    {
       matchManagers: ["github-actions"],
       groupName: "ci tooling",
       schedule: ["before 6am on monday"],
@@ -270,6 +285,7 @@
         "quay.io/cephcsi/cephcsi",
         // The operator manages the storage driver (ADR 0020).
         "ceph/ceph-csi-operator",
+        "quay.io/cephcsi/ceph-csi-operator",
         // Ships CRDs (ADR 0023).
         "ghcr.io/actions/actions-runner-controller-charts/gha-runner-scale-set-controller",
         "ghcr.io/actions/actions-runner-controller-charts/gha-runner-scale-set",
