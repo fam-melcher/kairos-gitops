@@ -231,6 +231,10 @@ arrive at it. It is accepted deliberately, on the same footing as ADR 0010's and
 ADR 0011's out-of-band Secrets: proportionate at this scale, and the first thing
 to revisit if this repo ever adopts digest pinning or signature verification.
 
+*2026-12-29:* the overlays pin both images next to `targetRevision`. They
+carried digests for a while and are tags again, because Renovate takes their
+versions from the GitHub tags and can't compute a Quay digest (ADR 0017).
+
 ## Rationale
 
 The interesting decision here is not which directory to point at — this repo

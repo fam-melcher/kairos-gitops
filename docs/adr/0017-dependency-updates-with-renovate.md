@@ -36,7 +36,8 @@ Renovate, configured in `.github/renovate.json5`.
   `.github/actions/kustomize` stays manual: its version and its sha256 change
   together, and Renovate cannot compute the checksum.
 - **Dev before prod.** One PR per cluster. Dev's opens once a release is 3
-  days old, prod's at 10 days; anything outside `clusters/` waits 7 days. The
+  days old, prod's at 10 days; anything outside `clusters/` waits 7 days
+  (except images without release dates, see the 2026-12-29 note). The
   stagger is by release age only — Renovate cannot hold prod until the dev PR
   is merged. No cluster runs the k8s-dev overlay at the moment, so until one
   does a dev PR proves only that the manifests render.
@@ -76,8 +77,23 @@ its own GitHub App or token. The configuration works with either.
   ignores it.
 - kairos-operator's `config/default` at a release tag still names the previous
   release's images, because upstream bumps them after tagging. The overlay pins
-  the operator and node-labeler images by digest next to `targetRevision`, and
-  Renovate moves all three in one PR (group `kairos-operator`).
+  the operator and node-labeler images by tag next to `targetRevision`, and
+  Renovate moves all three in one PR (group `kairos-operator`). The
+  ceph-csi-operator image is pinned the same way next to its install.yaml URL.
+- *2026-12-29:* only Docker Hub gives Renovate release dates. Since Renovate 42
+  an update without a date waits for one (`timestamp-required`), so every image
+  from Quay, ghcr or GitLab stayed pending for good, and the ceph-csi-operator
+  v1.1.2 PR shipped its URL without its image. Docker images now skip the age
+  check when there is no date (`timestamp-optional`): an update from Quay,
+  ghcr or GitLab opens with no soak, and each of those images is on the
+  hand-review list, so the review replaces the wait. Docker Hub images still
+  wait. The kairos-operator and ceph-csi-operator image pins take their
+  versions from the GitHub tags instead, so they keep the age check and move
+  with their URL. The runner image takes its versions from the
+  `actions/runner` GitHub releases, so its automerged patches keep the age
+  check too. Those pins are tags, not digests, because Renovate can't
+  read a Quay digest from GitHub (noted in ADR 0012). A GitHub tag doesn't
+  prove the image exists: check the Quay tag before merging one of these PRs.
 - An app whose `base/` source moves (another chart repository, another git
   repository) needs its entry changed in the same pull request.
 - `busybox:latest` in `clusters/k8s-prod/node-ops/` stays unpinned and
