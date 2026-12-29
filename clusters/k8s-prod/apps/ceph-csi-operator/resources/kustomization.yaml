@@ -4,7 +4,7 @@ kind: Kustomization
 # Upstream's all-in-one install.yaml; the sibling install-openshift.yaml needs a
 # SecurityContextConstraints CRD that k3s lacks.
 resources:
-  - https://raw.githubusercontent.com/ceph/ceph-csi-operator/v1.1.1/deploy/all-in-one/install.yaml
+  - https://raw.githubusercontent.com/ceph/ceph-csi-operator/v1.1.2/deploy/all-in-one/install.yaml
 
 # The install.yaml at a tag can still name the previous release's operator
 # image (v1.1.1's names v1.1.0). The pin moves with the URL (ADR 0020).
