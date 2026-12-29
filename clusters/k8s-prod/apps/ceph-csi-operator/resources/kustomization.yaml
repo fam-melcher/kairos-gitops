@@ -7,11 +7,12 @@ resources:
   - https://raw.githubusercontent.com/ceph/ceph-csi-operator/v1.1.2/deploy/all-in-one/install.yaml
 
 # The install.yaml at a tag can still name the previous release's operator
-# image (v1.1.1's names v1.1.0). The pin moves with the URL (ADR 0020).
+# image (v1.1.1's names v1.1.0). The pin moves with the URL (ADR 0020). It is
+# a tag, not a digest: Renovate reads its versions from GitHub, which has no
+# Quay digest (ADR 0017).
 images:
   - name: quay.io/cephcsi/ceph-csi-operator
     newTag: v1.1.1
-    digest: sha256:201d76d69b85654f4d1260e59eb4cfc7e5abce4fbb718caf22ddcf2d68863b9c
 
 # Pod Security (ADR 0025): the namespace is privileged because the RBD node
 # plugin runs here with host access; the operator itself meets restricted.

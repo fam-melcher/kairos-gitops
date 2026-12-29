@@ -47,12 +47,15 @@
     },
     {
       // The image pins next to kairos-operator's targetRevision (ADR 0012).
+      // Versions come from the GitHub tags: Quay gives no release dates, and
+      // GitHub's dates let these pins wait out minimumReleaseAge.
       customType: "regex",
       managerFilePatterns: ["/^clusters/[^/]+/apps/kairos-operator/version-patch\\.yaml$/"],
       matchStrings: [
-        "- (?<depName>quay\\.io/kairos/operator(?:-node-labeler)?):(?<currentValue>v[^@\\s]+)@(?<currentDigest>sha256:[a-f0-9]{64})",
+        "- (?<depName>quay\\.io/kairos/operator(?:-node-labeler)?):(?<currentValue>v[^@\\s]+)",
       ],
-      datasourceTemplate: "docker",
+      packageNameTemplate: "kairos-io/kairos-operator",
+      datasourceTemplate: "github-tags",
     },
     {
       customType: "regex",
@@ -64,14 +67,15 @@
       datasourceTemplate: "github-tags",
     },
     {
-      // The operator image pinned next to the install.yaml URL above; the
-      // regex expects name, newTag and digest in that order.
+      // The operator image pinned next to the install.yaml URL above. Versions
+      // come from the GitHub tags, as for kairos-operator's images.
       customType: "regex",
       managerFilePatterns: ["/^clusters/[^/]+/apps/ceph-csi-operator/resources/kustomization\\.yaml$/"],
       matchStrings: [
-        "name: (?<depName>quay\\.io/cephcsi/ceph-csi-operator)\\s+newTag: (?<currentValue>v[^\\s]+)\\s+digest: (?<currentDigest>sha256:[a-f0-9]{64})",
+        "name: (?<depName>quay\\.io/cephcsi/ceph-csi-operator)\\s+newTag: (?<currentValue>v[^\\s]+)",
       ],
-      datasourceTemplate: "docker",
+      packageNameTemplate: "ceph/ceph-csi-operator",
+      datasourceTemplate: "github-tags",
     },
     {
       customType: "regex",
@@ -123,11 +127,15 @@
       datasourceTemplate: "docker",
     },
     {
-      // The runner image, in each scale set's inline Helm values.
+      // The runner image, in each scale set's inline Helm values. Versions come
+      // from the GitHub releases (tag v2.x.y, image 2.x.y): ghcr gives no
+      // release dates, and this patch automerges, so it keeps its age check.
       customType: "regex",
       managerFilePatterns: ["/^base/arc-homelab-[sml]/application\\.yaml$/"],
       matchStrings: ["image: (?<depName>ghcr\\.io/actions/actions-runner):(?<currentValue>\\d[^\"\\s@]*)"],
-      datasourceTemplate: "docker",
+      packageNameTemplate: "actions/runner",
+      datasourceTemplate: "github-releases",
+      extractVersionTemplate: "^v(?<version>.+)$",
     },
     {
       // The minor is in the branch name and the version in the file name;
@@ -241,6 +249,14 @@
       // The install.yaml and the operator image it may not name move as one.
       matchDepNames: ["ceph/ceph-csi-operator", "quay.io/cephcsi/ceph-csi-operator"],
       groupName: "ceph-csi-operator",
+    },
+    {
+      // Only Docker Hub gives release dates. Without this an image from Quay,
+      // ghcr or GitLab waits for a date that never comes and is never updated.
+      // Those now come with no soak at all; each is on the hand-review list
+      // below. Docker Hub images still wait out minimumReleaseAge.
+      matchDatasources: ["docker"],
+      minimumReleaseAgeBehaviour: "timestamp-optional",
     },
     {
       matchManagers: ["github-actions"],
