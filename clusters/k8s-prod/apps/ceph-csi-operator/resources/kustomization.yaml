@@ -12,7 +12,7 @@ resources:
 # Quay digest (ADR 0017).
 images:
   - name: quay.io/cephcsi/ceph-csi-operator
-    newTag: v1.1.1
+    newTag: v1.1.2
 
 # Pod Security (ADR 0025): the namespace is privileged because the RBD node
 # plugin runs here with host access; the operator itself meets restricted.
