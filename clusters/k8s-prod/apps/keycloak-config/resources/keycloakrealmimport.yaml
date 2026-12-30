@@ -8,9 +8,7 @@ spec:
   realm:
     realm: fam-melcher
     enabled: true
-    # security-01 BLOCKER #2 fix (opencode/agents/reports/keycloak-02.md,
-    # confirmed closed by opencode/agents/reports/security-02.md): closes
-    # self-registration as a path into k8s-admins/k8s-users.
+    # Closes self-registration as a path into k8s-admins/k8s-users.
     registrationAllowed: false
     # Log in to kubectl once a day: the session survives 24 h, idle or not.
     # The access token stays at the 5-minute default and is refreshed silently.
@@ -57,11 +55,11 @@ spec:
               userinfo.token.claim: "true"
               introspection.token.claim: "true"
               multivalued: "true"
-    # RESOLVED (was OPEN-QUESTIONS.md #2): confirmed live that the realm's
-    # kubectl-dedicated client scope needed a Group Membership mapper added
-    # by hand (Keycloak's "predefined mapper" shortcut for a scope named
-    # "groups" is actually a User Realm Role mapper — a different Keycloak
-    # concept — and had to be replaced). "Full group path" is ON, so the
+    # Confirmed live that the realm's kubectl-dedicated client scope needed a
+    # Group Membership mapper added by hand (Keycloak's "predefined mapper"
+    # shortcut for a scope named "groups" is actually a User Realm Role
+    # mapper — a different Keycloak concept — and had to be replaced).
+    # "Full group path" is ON, so the
     # groups claim carries "/k8s-admins"/"/k8s-users", not bare names — see
     # resources/clusterrolebindings.yaml, which matches this.
     #
@@ -70,15 +68,15 @@ spec:
     # This file's spec is the intended state for a from-scratch bootstrap,
     # not a live-reconciled one.
     #
-    # This round changes two things that pre-existed live under the OLD
-    # names (realm "kairos", groups "cluster-admins"/"cluster-viewers"):
+    # The fam-melcher rename changed two things that pre-existed live under
+    # the OLD names (realm "kairos", groups "cluster-admins"/"cluster-viewers"):
     #
     # 1. Realm rename (kairos -> fam-melcher): the operator's "already
     #    exists, skip" check is keyed on the realm name string. If this git
     #    change reaches the cluster BEFORE the realm is renamed live, the
     #    operator will treat "fam-melcher" as a brand-new, empty realm and
     #    attempt to create it — leaving the real, populated "kairos" realm
-    #    (with its existing users, groups and your manually-created admin
+    #    (with its existing users, groups and its manually created admin
     #    account) orphaned and untouched, and a mostly-empty "fam-melcher"
     #    realm sitting alongside it. Sequence required: rename the realm
     #    live FIRST (Admin Console: Realm Settings -> the realm ID/name

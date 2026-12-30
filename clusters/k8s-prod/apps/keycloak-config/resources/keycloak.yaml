@@ -5,11 +5,10 @@ metadata:
   namespace: keycloak
 spec:
   instances: 1
-  # Default is true (verified against the fetched keycloaks.k8s.keycloak.org
-  # CRD schema — its description states plainly the deployment is "by
+  # Default is true (per upstream's keycloaks.k8s.keycloak.org CRD
+  # schema — its description states plainly the deployment is "by
   # default, exposed through a basic ingress"). This repo's own HTTPRoute
-  # (resources/httproute.yaml) replaces it, per ADR 0009. See
-  # opencode/agents/reports/keycloak-01.md §4.
+  # (resources/httproute.yaml) replaces it, per ADR 0009.
   ingress:
     enabled: false
   # Hostname the apiserver's --oidc-issuer-url and this repo's HTTPRoute
@@ -54,9 +53,7 @@ spec:
       name: cnpg-keycloak-app
       key: password
   # Hand-applied before first sync — no secret-management tooling exists in
-  # this repo (see opencode/human/DESIGN.md §4). Confirmed field name
-  # against the fetched CRD schema (opencode/agents/reports/keycloak-01.md
-  # §7).
+  # this repo. Field name as in upstream's CRD schema.
   bootstrapAdmin:
     user:
       secret: keycloak-bootstrap-admin

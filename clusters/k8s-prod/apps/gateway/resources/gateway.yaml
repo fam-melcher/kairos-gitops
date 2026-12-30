@@ -55,17 +55,16 @@ spec:
           from: All
 
     # Exact-hostname listener isolating the cluster's own identity issuer
-    # from the shared wildcard listeners above. Fix for security-01 BLOCKER
-    # #1: any HTTPRoute author in any namespace can attach to the wildcard
-    # listeners (from: All) and, without this, could have attached a
+    # from the shared wildcard listeners above. Any HTTPRoute author in any
+    # namespace can attach to the wildcard listeners (from: All) and, without
+    # this, could have attached a
     # more-specific route for this same hostname and won Gateway API's route
     # precedence, hijacking the Keycloak login/token endpoints. A dedicated
     # Gateway object was rejected (needs its own MetalLB address; ADR 0006
     # explicitly defers that to the internet-facing-split case, not this).
     # `from: Same` was also rejected: "Same" means the Gateway's own
     # namespace (envoy-gateway-system), not Keycloak's, which would force
-    # the HTTPRoute out of its workload's namespace. See
-    # opencode/agents/reports/architect-02.md.
+    # the HTTPRoute out of its workload's namespace.
     - name: keycloak
       protocol: HTTPS
       port: 443

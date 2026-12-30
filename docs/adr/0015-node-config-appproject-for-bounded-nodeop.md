@@ -5,8 +5,7 @@
 
 ## Context
 
-Keycloak (ADR series culminating in the Keycloak/CNPG design under
-`opencode/human/`) needs `k8s-prod`'s three server nodes to start k3s with
+Keycloak needs `k8s-prod`'s three server nodes to start k3s with
 `--oidc-issuer-url`, `--oidc-client-id`, `--oidc-username-claim` and
 `--oidc-groups-claim` pointed at the cluster's own Keycloak. k3s embeds
 kube-apiserver in-process (there is no static-pod manifest to patch); the
@@ -163,7 +162,7 @@ now enforced for the same reason on a different kind.
 
 ### Pre-rollout verification gate
 
-Per `opencode/human/NODE-CHANGES.md` and `RISKS.md` #7: before the *first*
+Before the *first*
 `NodeOp` runs, confirm the Kairos node image's CA trust store actually
 contains Let's Encrypt's ISRG Root X1 (or that a JWKS/issuer TLS fetch
 otherwise succeeds). A wrong assumption here is discovered by the

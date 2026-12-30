@@ -606,7 +606,7 @@ def headline_auto():
         message = fake.seen("POST", "GRAPHQL")[0][2]["variables"]["input"]["message"]
         text = (message["headline"] + message["body"]).lower()
         self.assertNotIn("co-authored-by", text)
-        self.assertNotIn("claude", text)
+        self.assertNotIn("generated with", text)
 
     def test_http_error_fails_without_token(self):
         fake = Fake(fail=("POST", "/pulls"))

@@ -28,8 +28,6 @@ spec:
       database: keycloak
       owner: keycloak
       # No secret named — CNPG auto-generates `cnpg-keycloak-app` (the
-      # `<cluster-name>-app` convention) if none is supplied. See
-      # opencode/human/DESIGN.md §4: prefer auto-generation over a
-      # hand-applied fixed password unless a human decides otherwise
-      # (opencode/human/OPEN-QUESTIONS.md, "Inputs only a human can supply"
-      # #3).
+      # `<cluster-name>-app` convention) if none is supplied. Auto-generation
+      # is preferred over a hand-applied fixed password unless decided
+      # otherwise.

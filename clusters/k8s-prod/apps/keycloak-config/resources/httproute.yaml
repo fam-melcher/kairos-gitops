@@ -4,9 +4,9 @@ metadata:
   name: keycloak
   namespace: keycloak
 spec:
-  # Attaches to the new exact-hostname listener added to `main` in
-  # opencode/human/patches/ (security-01 BLOCKER #1 fix, DESIGN.md §2) — not
-  # the shared wildcard listener. The listener's own Selector
+  # Attaches to the exact-hostname `keycloak` listener on Gateway `main`
+  # (clusters/k8s-prod/apps/gateway/resources/gateway.yaml), not the shared
+  # wildcard listener. The listener's own Selector
   # (kubernetes.io/metadata.name: keycloak) is what prevents any other
   # namespace's HTTPRoute from ever attaching here; nothing on this object
   # enforces that boundary itself.

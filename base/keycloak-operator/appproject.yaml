@@ -10,15 +10,14 @@ spec:
   destinations:
     - server: https://kubernetes.default.svc
       namespace: keycloak
-  # TODO(verifier): this list is derived from
-  # opencode/agents/reports/keycloak-01.md's direct fetch of kubernetes.yml
+  # TODO: this list is derived from upstream's kubernetes.yml at 26.7.4
   # (ServiceAccount, ClusterRoles, ClusterRoleBinding, RoleBindings, Service,
   # Deployment) plus the three CRD files that ship alongside it
   # (keycloaks.k8s.keycloak.org, keycloakrealmimports.k8s.keycloak.org, and a
   # third CRD the kustomization.yml lists but whose exact kind name was not
-  # captured in this design round). Re-measure against the actual rendered
-  # `kustomize build` output for tag 26.7.4 before merge, exactly as ADR 0013
-  # measured kairos-operator's — do not assume this list is complete.
+  # recorded). Re-measure against the actual rendered `kustomize build`
+  # output before the next change to this list, as ADR 0013 measured
+  # kairos-operator's; do not assume this list is complete.
   clusterResourceWhitelist:
     - group: ""
       kind: Namespace

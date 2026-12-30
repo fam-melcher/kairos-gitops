@@ -71,8 +71,8 @@ once, automatically, no PR.
 
 ### The guard changes, not the design
 
-Per direct instruction: the design does not route around `nodeop-guard`, the
-guard is amended to recognise the safe shape it was missing. `nodeop_common
+The design does not route around `nodeop-guard`; the guard is amended to
+recognise the safe shape it was missing. `nodeop_common
 .check_bounded` gains a third mode, alongside the existing per-hostname mode
 and `NodeOpUpgrade`'s version-check mode: **a `NodeOp` with `spec.preflight`
 set**, under the same `concurrency: 1` / `stopOnFailure: true` discipline as
@@ -182,7 +182,7 @@ keep noticing new nodes.
   the object's status is a live "current membership" view; it is a
   cumulative history of every node ever matched.
 - If the OIDC flags themselves ever need to change (a realm rename, say — as
-  already happened once this session), the fix is **not** editing this
+  already happened once), the fix is **not** editing this
   `NodeOp`'s command and expecting it to re-run: `status.nodeStatuses`
   already marks every existing node `Completed`, so `manageJobCreation`'s
   fresh-node pass would not touch them again on a spec-only edit (per
